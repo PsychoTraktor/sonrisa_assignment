@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: alerts
+  jpa:
+    hibernate:
+      ddl-auto: none # schema is owned by Flyway migrations, not Hibernate
+    open-in-view: false
+
+server:
+  port: 8080
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:5432/alerts
+    username: alerts
+    password: alerts
+  mail:
+    host: localhost
+    port: 1025
+
+---
+spring:
+  config:
+    activate:
+      on-profile: demo
+  datasource:
+    url: jdbc:postgresql://localhost:5432/alerts
+    username: alerts
+    password: alerts
+  mail:
+    host: localhost
+    port: 1025
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+  # Datasource is provided dynamically by Testcontainers (@ServiceConnection)
+  # in integration tests - nothing to configure here.
+  mail:
+    host: localhost
+    port: 1025
