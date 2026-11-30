@@ -1,0 +1,358 @@
+# 03 — Tasks
+
+Derived from `docs/02-plan.md` (Option A, both channels real, per the
+amendment in `docs/01-scope.md`). Ordered so M1 produces a real vertical
+slice — one source (USGS earthquakes) → one rule → one channel (Slack) —
+running end to end before anything widens. M2 adds the second channel, the
+real UI, and auth. M3 adds the admin screen. M4 hardens and documents.
+
+Package base assumed as `com.sonrisa.alerts`, finalized in T-01 and used
+consistently after.
+
+---
+
+## M1 — Walking skeleton
+
+#### T-01 — Scaffold the Spring Boot project
+- **Status:** [x]
+- **Description:** Maven project with Spring Boot starters (web, data-jpa,
+  postgresql, flyway, thymeleaf, mail), `application.yml` with
+  `local`/`test`/`demo` profiles, and a `docker-compose.yml` bringing up
+  PostgreSQL + Mailpit.
+- **Acceptance criteria:**
+  - [x] `docker compose up` starts Postgres and Mailpit.
+  - [x] `mvn spring-boot:run` (local profile) boots the app and connects to
+        Postgres with no errors. *(verified manually — see deviation note)*
+  - [x] A trivial health endpoint or root page responds.
+- **Dependencies:** None
+- **Files/modules:** `pom.xml`, `src/main/resources/application.yml`,
+  `docker-compose.yml`, `src/main/java/com/sonrisa/alerts/AlertsApplication.java`,
+  `src/main/java/com/sonrisa/alerts/web/HealthController.java`
+
+> **Deviation:** Originally planned to prove the Postgres-connectivity
+> criterion with an automated Testcontainers-backed `@SpringBootTest`
+> (pulled forward from T-03's testing approach). That test failed — not from
+> a code defect, but because Testcontainers' Java Docker client can't reach
+> Docker Desktop's `docker_engine` named pipe on this machine (it answers
+> direct API clients with an HTTP 400 stub; the `docker` CLI itself works
+> fine against the same pipe, and no TCP daemon is exposed as an
+> alternative). Per the human's decision, this automated test was dropped
+> for T-01; the criterion is instead verified manually (`docker compose up`
+> + `mvn spring-boot:run` against real Postgres, confirmed via the logs and
+> a successful `GET /health`). **This is unresolved and will block T-03
+> onward**, which plan on Testcontainers-backed integration tests — needs a
+> Docker Desktop configuration fix (e.g. exposing the daemon on
+> `tcp://localhost:2375`) before then. The `spring-boot-testcontainers` /
+> `testcontainers` test dependencies are already in `pom.xml` for when this
+> is resolved.
+
+#### T-02 — Core schema via Flyway
+- **Status:** [ ]
+- **Description:** First migration creating `users`, `alert_rules`,
+  `channel_configs`, `events`, `notifications`, `delivery_attempts` per the
+  data model in `02-plan.md` §3, including the unique constraint on
+  `events(source, external_id)`.
+- **Acceptance criteria:**
+  - [ ] Migration applies cleanly on a fresh DB (`docker compose up` + app
+        start, or a Flyway test).
+  - [ ] All 6 tables exist with the fields listed in the plan.
+  - [ ] Inserting two events with the same `(source, external_id)` violates
+        the unique constraint.
+- **Dependencies:** T-01
+- **Files/modules:** `src/main/resources/db/migration/V1__init.sql`
+
+#### T-03 — JPA entities and repositories
+- **Status:** [ ]
+- **Description:** Entity classes and Spring Data repositories for the 6
+  tables, matching the T-02 schema.
+- **Acceptance criteria:**
+  - [ ] Each entity maps to its table with correct column types (JSON
+        columns for `filters`/`config`/`payload`).
+  - [ ] A repository save+find round-trip test passes against a real
+        Postgres (Testcontainers).
+- **Dependencies:** T-02
+- **Files/modules:** `.../domain/*.java`, `.../repository/*.java`
+
+#### T-04 — Demo data seed
+- **Status:** [ ]
+- **Description:** A `local`/`demo`-profile seeder (e.g. `CommandLineRunner`)
+  creating one user, one earthquake alert rule (`min_magnitude` filter), and
+  one Slack `channel_config`. Stands in for the UI until T-13.
+- **Acceptance criteria:**
+  - [ ] On app start with the seed profile active, the user/rule/channel
+        rows exist in the DB.
+  - [ ] Running the seeder twice doesn't duplicate rows.
+- **Dependencies:** T-03
+- **Files/modules:** `.../seed/DemoDataSeeder.java`
+
+#### T-05 — USGS `EventSource`
+- **Status:** [ ]
+- **Description:** `EventSource` interface plus `UsgsEarthquakeSource`:
+  `poll()` fetches the live USGS GeoJSON feed, `normalize()` maps a raw
+  feature to the canonical `Event` fields.
+- **Acceptance criteria:**
+  - [ ] Unit test using a saved sample USGS JSON fixture (no live network
+        call in the test) verifies `normalize()` output fields.
+  - [ ] `poll()` is isolated behind an injectable HTTP client so it's
+        mockable in tests.
+- **Dependencies:** T-03
+- **Files/modules:** `.../ingestion/EventSource.java`,
+  `.../ingestion/UsgsEarthquakeSource.java`, test fixture JSON
+
+#### T-06 — Scheduled poller with dedup
+- **Status:** [ ]
+- **Description:** `@Scheduled` component that calls each registered
+  `EventSource`, normalizes results, and persists new `Event`s, relying on
+  the DB constraint to no-op duplicates.
+- **Acceptance criteria:**
+  - [ ] Integration test (Testcontainers): polling with the same raw event
+        twice results in exactly one `events` row.
+  - [ ] A genuinely new event is persisted.
+- **Dependencies:** T-05
+- **Files/modules:** `.../ingestion/EventPoller.java`
+
+#### T-07 — Matcher
+- **Status:** [ ]
+- **Description:** Given an `Event` and the set of active `AlertRule`s,
+  determine matches (category + filter check, e.g. `magnitude >=
+  min_magnitude`) and create `Notification` rows with status `pending`.
+- **Acceptance criteria:**
+  - [ ] Unit tests cover: matching rule produces a `Notification`; rule
+        below threshold does not; inactive rule is skipped.
+- **Dependencies:** T-03
+- **Files/modules:** `.../matching/Matcher.java`
+
+#### T-08 — `NotificationSender` interface + Slack implementation
+- **Status:** [ ]
+- **Description:** `NotificationSender` interface (`type()`, `send()`) and
+  `SlackNotificationSender`, posting a formatted message to a configured
+  incoming webhook via `RestClient`.
+- **Acceptance criteria:**
+  - [ ] Unit test against a plain embedded HTTP server verifies the posted
+        payload shape.
+  - [ ] A non-2xx response from the stub server yields `DeliveryResult(success=false, ...)`
+        with the error captured, not an uncaught exception.
+- **Dependencies:** T-03
+- **Files/modules:** `.../delivery/NotificationSender.java`,
+  `.../delivery/SlackNotificationSender.java`
+
+#### T-09 — Dispatcher
+- **Status:** [ ]
+- **Description:** Resolves each pending `Notification`'s user's
+  `ChannelConfig`, calls the matching `NotificationSender`, and records a
+  `DeliveryAttempt` (success/failure), updating `Notification.status`.
+- **Acceptance criteria:**
+  - [ ] Integration test: pending notification + active Slack
+        `channel_config` + stubbed endpoint → one `delivery_attempts` row
+        with `success`, notification status becomes `sent`.
+  - [ ] Stub endpoint returning an error → `delivery_attempts` row with
+        `failure` and the error message, notification status becomes
+        `failed`.
+- **Dependencies:** T-07, T-08
+- **Files/modules:** `.../delivery/Dispatcher.java`
+
+#### T-10 — Wire and manually verify the walking skeleton
+- **Status:** [ ]
+- **Description:** Connect poller → matcher → dispatcher as the real
+  scheduled pipeline; run it against the live USGS feed and a real Slack
+  webhook once, manually, to confirm the full vertical slice works.
+- **Acceptance criteria:**
+  - [ ] With `docker compose up` + the seed data from T-04 + a real Slack
+        webhook URL, a qualifying earthquake event produces a visible Slack
+        message (use a low `min_magnitude` threshold, or temporarily inject
+        a fixture event, to not depend on a real earthquake occurring during
+        the demo).
+  - [ ] This run and its result are noted in `docs/ai-log.md` as the M1
+        milestone check.
+- **Dependencies:** T-04, T-06, T-09
+- **Files/modules:** wiring/config class (e.g. `.../SchedulingConfig.java`)
+
+---
+
+## M2 — Core features
+
+#### T-11 — `EmailNotificationSender` (Mailpit)
+- **Status:** [ ]
+- **Description:** Second `NotificationSender` implementation using Spring
+  Mail against the Mailpit SMTP sink.
+- **Acceptance criteria:**
+  - [ ] Integration test: sending via `EmailNotificationSender` results in a
+        message retrievable from Mailpit (its HTTP API) or a successful SMTP
+        transaction against the test Mailpit container.
+  - [ ] Registered as a second bean; `Dispatcher` resolves it by
+        `channel_type` with no changes to `Dispatcher` itself.
+- **Dependencies:** T-08, T-09
+- **Files/modules:** `.../delivery/EmailNotificationSender.java`
+
+#### T-12 — Multi-channel dispatch per user
+- **Status:** [ ]
+- **Description:** A user may have more than one active `channel_config`
+  (e.g. Slack + email); `Dispatcher` attempts delivery on every active
+  channel for a matched notification.
+- **Acceptance criteria:**
+  - [ ] Integration test: user with both an active Slack and email config
+        produces two independent `delivery_attempts` rows for one matched
+        notification.
+  - [ ] One channel failing doesn't prevent the other from being attempted
+        or recorded.
+- **Dependencies:** T-09, T-11
+- **Files/modules:** `.../delivery/Dispatcher.java`,
+  `.../repository/ChannelConfigRepository.java`
+
+#### T-13 — Rule-creation UI
+- **Status:** [ ]
+- **Description:** Thymeleaf screen for the logged-in user to create/edit/
+  delete their `AlertRule`s (category fixed to `earthquake` for now,
+  `min_magnitude`/region filters) and manage their `channel_config`s.
+- **Acceptance criteria:**
+  - [ ] A rule created through the UI is persisted and picked up by the
+        next matcher run.
+  - [ ] A channel config (Slack webhook URL or email address) created
+        through the UI is persisted and usable by the dispatcher.
+  - [ ] Basic server-side validation rejects a malformed filter (e.g.
+        non-numeric magnitude).
+- **Dependencies:** T-03, T-04
+- **Files/modules:** `.../web/RuleController.java`,
+  `src/main/resources/templates/rules.html`
+
+#### T-14 — Auth stand-in
+- **Status:** [ ]
+- **Description:** Spring Security minimal setup (seeded users, a static
+  credential/token) gating the rule-creation screen to the logged-in user's
+  own data; reserves `is_admin` for M3.
+- **Acceptance criteria:**
+  - [ ] Unauthenticated access to the rule-creation screen is rejected.
+  - [ ] An authenticated user sees and can only modify their own rules/
+        channel configs.
+- **Dependencies:** T-13
+- **Files/modules:** `.../config/SecurityConfig.java`
+
+#### T-15 — Independent per-channel failure handling
+- **Status:** [ ]
+- **Description:** Confirm and harden that each `NotificationSender.send()`
+  call in `Dispatcher` is isolated — one channel failing can't throw and
+  skip the rest, and never retries automatically.
+- **Acceptance criteria:**
+  - [ ] Test matrix: Slack fails + email succeeds → email's
+        `delivery_attempts` row is still `success`; no exception escapes
+        `Dispatcher`.
+  - [ ] No retry attempt occurs for the failed channel (one row per attempt
+        per channel, per `02-plan.md` §6).
+- **Dependencies:** T-12
+- **Files/modules:** `.../delivery/Dispatcher.java`
+
+---
+
+## M3 — Admin view
+
+#### T-16 — Admin: events screen
+- **Status:** [ ]
+- **Description:** Read-only Thymeleaf screen listing recently ingested
+  events, gated by `users.is_admin`.
+- **Acceptance criteria:**
+  - [ ] Non-admin user gets no access to the admin screen.
+  - [ ] Admin sees recent events with their matched-notification counts.
+- **Dependencies:** T-06, T-14
+- **Files/modules:** `.../web/AdminController.java`,
+  `src/main/resources/templates/admin-events.html`
+
+#### T-17 — Admin: delivery outcomes screen
+- **Status:** [ ]
+- **Description:** Extend the admin area with a read-only view of recent
+  `delivery_attempts`, joined to notification/user/event, showing status,
+  timestamp, channel type, and error message on failure.
+- **Acceptance criteria:**
+  - [ ] Successful and failed attempts both render with correct detail.
+  - [ ] A failure shows its `error_message`.
+- **Dependencies:** T-09, T-16
+- **Files/modules:** `.../web/AdminController.java`,
+  `src/main/resources/templates/admin-deliveries.html`
+
+#### T-18 — Admin: users & rules screen (with redaction)
+- **Status:** [ ]
+- **Description:** Read-only view of users, their alert rules, and their
+  configured channel types — never the raw `channel_configs.config` secret
+  (webhook URL / email address), per `02-plan.md` §8.
+- **Acceptance criteria:**
+  - [ ] Screen shows users, rule summaries, and `channel_type`/`is_active`
+        per channel.
+  - [ ] A test confirms the rendered page/response never contains the raw
+        `config` value.
+- **Dependencies:** T-16
+- **Files/modules:** `.../web/AdminController.java`,
+  `src/main/resources/templates/admin-users.html`
+
+---
+
+## M4 — Hardening and docs
+
+#### T-19 — Reliability edge-case coverage
+- **Status:** [ ]
+- **Description:** Additional Testcontainers-backed tests beyond the happy
+  path: concurrent/duplicate ingestion under load, a failed delivery
+  genuinely left `failed` with no retry, an inactive rule never producing a
+  notification.
+- **Acceptance criteria:**
+  - [ ] All three scenarios above have a passing test.
+- **Dependencies:** T-06, T-09
+- **Files/modules:** integration test classes under `src/test/java/...`
+
+#### T-20 — Slack contract tests (embedded server, no WireMock)
+- **Status:** [ ]
+- **Description:** Confirm `SlackNotificationSender`'s request payload and
+  failure handling against a plain embedded HTTP server, per ADR-5 in
+  `02-plan.md`.
+- **Acceptance criteria:**
+  - [ ] Tests pass with no WireMock (or other new) dependency added.
+- **Dependencies:** T-08
+- **Files/modules:** `.../delivery/SlackNotificationSenderTest.java`,
+  embedded-server test helper
+
+#### T-21 — Docker Compose finalization
+- **Status:** [ ]
+- **Description:** Finalize `docker-compose.yml` (Postgres + Mailpit, env
+  wiring for `local`/`demo` profiles) so a clean checkout can be demoed with
+  one or two commands.
+- **Acceptance criteria:**
+  - [ ] From a clean checkout, `docker compose up` + `mvn spring-boot:run`
+        brings up a fully working stack with no manual steps beyond that.
+- **Dependencies:** T-01, T-11
+- **Files/modules:** `docker-compose.yml`
+
+#### T-22 — Security pass
+- **Status:** [ ]
+- **Description:** Confirm secrets are never logged or returned by any
+  endpoint/admin screen; `.env`/local-profile config files are gitignored;
+  re-confirm no new dependency slipped in without being flagged per
+  `CLAUDE.md`.
+- **Acceptance criteria:**
+  - [ ] A test or manual check confirms no secret value appears in logs or
+        admin responses.
+  - [ ] `.gitignore` covers local secret/config files.
+- **Dependencies:** T-14, T-18
+- **Files/modules:** `.gitignore`, `application*.yml`,
+  `.../config/SecurityConfig.java`
+
+#### T-23 — README / demo script
+- **Status:** [ ]
+- **Description:** Document how to run the demo end to end: `docker compose
+  up`, seed data, how to trigger/observe a sample event (given real
+  earthquakes are unpredictable), how to check Mailpit and Slack, how to
+  view the admin screens.
+- **Acceptance criteria:**
+  - [ ] A reviewer following the README from a clean checkout can reach a
+        working end-to-end demo without asking a question.
+- **Dependencies:** T-10, T-17, T-21
+- **Files/modules:** `README.md`
+
+#### T-24 — Close out the AI log
+- **Status:** [ ]
+- **Description:** Final pass over `docs/ai-log.md` to confirm every phase
+  and task-level decision is recorded, and note the submission's documented
+  trade-offs (single event source, no retry queue, minimal auth stand-in) as
+  deliberate, not oversights.
+- **Acceptance criteria:**
+  - [ ] `docs/ai-log.md` has an entry for every phase and every task where a
+        non-trivial choice was made or changed.
+- **Dependencies:** All of the above
+- **Files/modules:** `docs/ai-log.md`
