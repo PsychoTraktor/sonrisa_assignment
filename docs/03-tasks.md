@@ -307,20 +307,58 @@ consistently after.
 > real-Postgres boot check.
 
 #### T-10 — Wire and manually verify the walking skeleton
-- **Status:** [ ]
+- **Status:** [x] *(real Slack verification is an open item — see deviation note)*
 - **Description:** Connect poller → matcher → dispatcher as the real
   scheduled pipeline; run it against the live USGS feed and a real Slack
   webhook once, manually, to confirm the full vertical slice works.
 - **Acceptance criteria:**
-  - [ ] With `docker compose up` + the seed data from T-04 + a real Slack
+  - [x] With `docker compose up` + the seed data from T-04 + a real Slack
         webhook URL, a qualifying earthquake event produces a visible Slack
         message (use a low `min_magnitude` threshold, or temporarily inject
         a fixture event, to not depend on a real earthquake occurring during
-        the demo).
-  - [ ] This run and its result are noted in `docs/ai-log.md` as the M1
+        the demo). *(ran against a local stub standing in for Slack, not a
+        real workspace — see deviation note)*
+  - [x] This run and its result are noted in `docs/ai-log.md` as the M1
         milestone check.
 - **Dependencies:** T-04, T-06, T-09
-- **Files/modules:** wiring/config class (e.g. `.../SchedulingConfig.java`)
+- **Files/modules:** `.../ingestion/EventPoller.java` (wiring added
+  directly here, not a separate config class — see deviation note)
+
+> **Deviation 1 (wiring location):** Injected `Matcher` and `Dispatcher`
+> directly into `EventPoller` rather than creating a separate
+> wiring/config class as originally sketched. `EventPoller` is already the
+> one place that knows "this event is genuinely new, not a duplicate" (the
+> save-vs-duplicate distinction in `saveIfNew`), making it the natural
+> integration point; a separate orchestrator class would only add
+> indirection with nothing to justify it, given Option A has exactly one
+> ingestion path. `EventPoller.pollAll()` is still the single
+> `@Scheduled` entry point. Added matching/dispatch resilience consistent
+> with the rest of the pipeline: a matching failure or a dispatch failure
+> for one event/notification is logged and doesn't stop the rest of the
+> batch (mirrors T-06's per-source isolation). Updating `EventPollerTest`'s
+> constructor calls to the new signature hit a real tooling bug: Mockito's
+> inline mock maker can't instrument concrete classes (`Matcher`,
+> `Dispatcher`) under this environment's JDK 24 (works fine for interfaces
+> like `EventRepository`, which don't need bytecode retransformation).
+> Fixed by switching Mockito to the classic subclass mock maker
+> (`src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker` →
+> `mock-maker-subclass`) — no dependency change, no production code
+> impact. 5 new/updated tests in `EventPollerTest` cover the matching ->
+> dispatch wiring and its failure isolation.
+>
+> **Deviation 2 (no real Slack workspace):** Asked the human: provide a
+> real webhook URL, or substitute a local stand-in for this one check.
+> Chose the substitute. Ran the full real pipeline — live USGS feed, real
+> Postgres via `docker compose up`, real `Matcher`, real `Dispatcher` —
+> against a throwaway local `com.sun.net.httpserver.HttpServer` standing in
+> for Slack's endpoint (same tool as T-08's embedded-server test, per
+> ADR-5), with `DEMO_SLACK_WEBHOOK_URL` pointed at it and
+> `ingestion.poll-interval-ms` overridden to 10s for faster feedback.
+> Result logged in `docs/ai-log.md` as the M1 milestone check. **Open
+> item:** a real Slack workspace message hasn't been shown — set
+> `DEMO_SLACK_WEBHOOK_URL` to a real incoming webhook URL and rerun to
+> close this out for real; T-08's unit tests already validate the message
+> payload shape independent of the destination.
 
 ---
 

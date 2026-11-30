@@ -440,3 +440,68 @@ tested for `EventPoller` in T-06.
 the new query method resolves and `Dispatcher` wires cleanly.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-10 — Wire and manually verify the walking skeleton (M1 milestone check)
+
+**Asked:** Implement T-10: wire `EventPoller` → `Matcher` → `Dispatcher`
+into the real scheduled pipeline, then manually verify against the live
+USGS feed and a real Slack webhook, logging the result here as the M1
+milestone check.
+
+**Proposed:** Injected `Matcher`/`Dispatcher` directly into `EventPoller`
+rather than a separate wiring/config class — it's already the one place
+that knows an event is genuinely new, not a duplicate, so it's the natural
+integration point; a separate orchestrator would add indirection with
+nothing to justify it at this scale. Added the same per-item failure
+isolation already used for sources: a matching or dispatch failure for one
+event/notification is logged, not propagated, and doesn't block the rest
+of the batch.
+
+**Problem hit:** Updating `EventPollerTest` to the new constructor (adding
+`Matcher`/`Dispatcher` mocks) failed with a Mockito/ByteBuddy error:
+"Mockito cannot mock this class" for the concrete classes `Matcher` and
+`Dispatcher` — a real tooling incompatibility between Mockito's inline
+mock maker and this environment's JDK 24 (interfaces like
+`EventRepository` were never affected, since mocking those doesn't need
+bytecode retransformation). Fixed by adding
+`src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker`
+(`mock-maker-subclass`) to switch Mockito to its classic subclass-based
+mock maker — a test-config-only fix, no dependency change, no production
+code impact. All 18 tests pass after the fix (5 in `EventPollerTest`, up
+from 2).
+
+**Problem hit (second):** T-10's acceptance criterion wants a real Slack
+webhook producing a visible message, but there's no real Slack workspace
+available here. Asked the human: supply a real webhook URL, or substitute
+something else for this one check. Chose to substitute a local stand-in.
+
+**M1 milestone check — what was actually run:** Fresh `docker compose up`
+(Postgres + Mailpit); a throwaway local
+`com.sun.net.httpserver.HttpServer` (same tool as T-08's test, per ADR-5)
+standing in for Slack's endpoint; app booted with
+`DEMO_SLACK_WEBHOOK_URL` pointed at that stub and
+`ingestion.poll-interval-ms` overridden to 10s for faster feedback; ran
+for ~30s against the live USGS feed. Result: the stub received dozens of
+real, correctly-shaped Slack messages (one per matching real earthquake,
+e.g. `{"text":"*New earthquake alert*\nmagnitude: 2.9\nplace: 98 km SE of
+Perryville, Alaska\n..."}`). Database check confirmed 276 real events
+ingested, 228 matched the seeded low-threshold rule, all 228
+`notifications` rows are `sent`, and all 228 `delivery_attempts` rows are
+`success` with no errors — a joined sample of 5 rows showed clean
+`sent`/`success` pairs. This is also the first real-DB proof of T-07's and
+T-09's previously-mocked-only logic, closing those deferred items out in
+substance even though their task entries aren't being reopened for it.
+
+**Decided:** Both the wiring-location choice and the Mockito mock-maker
+fix were applied directly (tooling fixes, not scope/design questions for
+the human). The Slack-substitute decision was asked and answered as above.
+
+**Changed/rejected:** None beyond the two fixes described above.
+
+**Open item carried forward:** A real Slack workspace message still
+hasn't been shown — set `DEMO_SLACK_WEBHOOK_URL` to a real incoming
+webhook URL and rerun to close this out for real. Everything upstream of
+the actual Slack delivery (ingestion, dedup, matching, dispatch, DB
+persistence) is now proven against live, real-world data.
