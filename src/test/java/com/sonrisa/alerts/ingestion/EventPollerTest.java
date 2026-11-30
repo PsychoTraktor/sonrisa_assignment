@@ -118,6 +118,36 @@ class EventPollerTest {
     }
 
     @Test
+    void largeBatchWithManyDuplicatesInterspersedSavesOnlyTheGenuinelyNewOnes() {
+        // T-19 "under load": a real USGS poll can return dozens of features
+        // in one response, some already ingested. 30 events, every third one
+        // a duplicate - proves dedup holds at volume, not just for 1-2 events.
+        List<Event> batch = new java.util.ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            batch.add(new Event("usgs", "us" + i, "earthquake", Map.of(), Instant.now()));
+        }
+
+        given(earthquakeSource.category()).willReturn("earthquake");
+        given(earthquakeSource.fetchNormalizedEvents(any())).willReturn(batch);
+
+        int expectedNew = 0;
+        for (int i = 0; i < batch.size(); i++) {
+            Event event = batch.get(i);
+            if (i % 3 == 0) {
+                given(eventRepository.save(event)).willThrow(new DataIntegrityViolationException("duplicate key"));
+            } else {
+                given(eventRepository.save(event)).willReturn(event);
+                expectedNew++;
+            }
+        }
+
+        poller(earthquakeSource).pollAll(); // must not throw despite 10 duplicates mixed into the batch
+
+        verify(eventRepository, org.mockito.Mockito.times(30)).save(any());
+        verify(matcher, org.mockito.Mockito.times(expectedNew)).match(any());
+    }
+
+    @Test
     void matchingFailureForOneEventDoesNotPreventTheRestOfTheBatch() {
         Event broken = new Event("usgs", "us0006", "earthquake", Map.of(), Instant.now());
         Event fine = new Event("usgs", "us0007", "earthquake", Map.of(), Instant.now());

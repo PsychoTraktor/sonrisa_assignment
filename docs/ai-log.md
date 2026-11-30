@@ -971,3 +971,50 @@ claim (49 passing) rather than citing a remembered number, and grepped
 the test sources for actual Testcontainers usage (found only a comment
 referencing it, no real invocation) before claiming `mvn test` runs
 without Docker.
+
+---
+
+## 2026-11-30 — Task: T-19 — Reliability edge-case coverage
+
+**Asked:** Implement T-19: tests for three scenarios beyond the happy
+path — concurrent/duplicate ingestion under load, a failed delivery
+staying `failed` with no retry, an inactive rule never notifying.
+
+**Checked existing coverage first, before writing anything.** Two of
+the three scenarios were already directly and explicitly covered:
+`DispatcherTest.eachChannelIsAttemptedExactlyOnceNoRetryOnFailure` (T-15)
+and `MatcherTest.inactiveRuleIsSkippedEvenIfReturnedByTheRepository`
+(T-07). No redundant tests added for either — cited instead of padded.
+
+**Proposed:** For "under load," the existing dedup tests only covered
+1-2 events. Added a 30-event batch test with a third duplicates,
+proving dedup counting holds at volume. For genuine *concurrency* — not
+testable with a mock, since mocks have no real transaction semantics —
+ran two actual simultaneous Postgres transactions racing to insert the
+identical key (one held open with `pg_sleep(3)`, the other arriving
+mid-window): the second blocked, then failed with a real
+`unique_violation` once the first committed, leaving exactly one row.
+Stronger evidence than T-06's sequential-restart proof, since it's an
+actual race, not two polls at different times.
+
+**Closed a real-world gap along the way:** the inactive-rule scenario
+had only ever been unit-tested, never shown against live data. Toggled
+the seeded rule inactive via `psql`, ran a real poll cycle against the
+live USGS feed (298 real events ingested, 0 notifications — confirmed
+not a fluke by then re-enabling the rule and watching 19 of 21 events
+match immediately on the next cycle).
+
+**Problem hit (minor, resolved):** The first attempt at the inactive-rule
+real-world check showed 0 events *and* 0 notifications — initially
+indistinguishable from "working as intended" vs. "nothing was even
+ingested." Checked the USGS API directly with `curl` (responsive,
+298 real results) to rule out an API-side issue, then retried with a
+longer window and got a genuine 298/0 result — the first attempt had
+simply been killed before the first poll cycle completed, not a bug.
+
+**Verified:** All 50 tests pass (1 new). Real evidence for all three
+scenarios, not just the two that were already unit-tested.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.

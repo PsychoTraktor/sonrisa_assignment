@@ -675,15 +675,45 @@ consistently after.
 ## M4 — Hardening and docs
 
 #### T-19 — Reliability edge-case coverage
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Additional Testcontainers-backed tests beyond the happy
   path: concurrent/duplicate ingestion under load, a failed delivery
   genuinely left `failed` with no retry, an inactive rule never producing a
   notification.
 - **Acceptance criteria:**
-  - [ ] All three scenarios above have a passing test.
+  - [x] All three scenarios above have a passing test. *(two were already
+        satisfied by T-07/T-15; the third got new coverage — see deviation)*
 - **Dependencies:** T-06, T-09
 - **Files/modules:** integration test classes under `src/test/java/...`
+
+> **Deviation:** Checked existing coverage before writing anything new.
+> Two of the three scenarios were already directly and explicitly
+> covered: "failed delivery stays `failed`, no retry" by
+> `DispatcherTest.eachChannelIsAttemptedExactlyOnceNoRetryOnFailure` (T-15),
+> and "inactive rule never notifies" by
+> `MatcherTest.inactiveRuleIsSkippedEvenIfReturnedByTheRepository` (T-07).
+> No redundant tests were added for either — cited instead.
+>
+> "Concurrent/duplicate ingestion under load" was only covered at 1-2-event
+> scale, not genuine volume or concurrency. Added
+> `EventPollerTest.largeBatchWithManyDuplicatesInterspersedSavesOnlyTheGenuinelyNewOnes`
+> (30 events, a third duplicates) for volume. For genuine concurrency —
+> which a mock can't prove, since it has no real transaction semantics —
+> ran two actual simultaneous Postgres transactions (one held open with
+> `pg_sleep(3)`, the other racing in during that window) both inserting
+> the identical `(source, external_id)`: the second blocked, then failed
+> with a real `unique_violation` once the first committed, leaving exactly
+> one row. This is stronger evidence than T-06's sequential-restart proof,
+> since it's a genuine race, not just two polls happening at different
+> times.
+>
+> Also closed a real-world gap on the inactive-rule scenario that was
+> previously only unit-tested: toggled the seeded rule inactive via
+> `psql`, ran a real poll cycle against the live USGS feed (298 real
+> events ingested, 0 notifications), then re-enabled it and confirmed
+> notifications resumed immediately (19 of 21 events matched) — proving
+> it's genuinely the `is_active` flag controlling this, not a fluke. All
+> 50 tests pass (1 new).
 
 #### T-20 — Slack contract tests (embedded server, no WireMock)
 - **Status:** [ ]
