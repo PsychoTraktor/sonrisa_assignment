@@ -738,18 +738,75 @@ consistently after.
 - **Files/modules:** `docker-compose.yml`
 
 #### T-22 — Security pass
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Confirm secrets are never logged or returned by any
   endpoint/admin screen; `.env`/local-profile config files are gitignored;
   re-confirm no new dependency slipped in without being flagged per
   `CLAUDE.md`.
 - **Acceptance criteria:**
-  - [ ] A test or manual check confirms no secret value appears in logs or
-        admin responses.
-  - [ ] `.gitignore` covers local secret/config files.
+  - [x] A test or manual check confirms no secret value appears in logs or
+        admin responses. *(found and fixed a real leak — see deviation)*
+  - [x] `.gitignore` covers local secret/config files.
 - **Dependencies:** T-14, T-18
 - **Files/modules:** `.gitignore`, `application*.yml`,
   `.../config/SecurityConfig.java`
+
+> **Deviation — this "confirm" pass found a real, previously-unnoticed
+> leak, not just confirmed one didn't exist.** Before assuming
+> `channel_configs.config` was the only place a secret could surface
+> (T-18 only redacted that one field on the users screen), checked
+> empirically what Spring actually puts in exception messages on a
+> *connection-level* failure. `ResourceAccessException.getMessage()`
+> (DNS failure, connection refused, timeout) embeds the full request
+> URL — and for a Slack incoming webhook, **the URL itself is the
+> secret**. `SlackNotificationSender` was passing that raw message
+> straight into `DeliveryResult.failure(...)`, which lands in
+> `delivery_attempts.error_message` and is rendered on the T-17 admin
+> screen — a real secret leak into the admin UI, not a hypothetical one,
+> on a connection-level failure. (An HTTP-level failure like a 404 was
+> already safe — `HttpStatusCodeException`'s message is `"<status>
+> <reason>: <body>"`, never the URL — which is why T-08/T-17's existing
+> manual checks, which only ever exercised the "no_team" 404 case, never
+> caught this.)
+>
+> Fixed by catching `HttpStatusCodeException` separately (safe, message
+> passed through unchanged) from the broader `RestClientException`
+> (connection-level; message withheld, only the exception class name is
+> logged/returned). Applied the same conservative treatment to
+> `EmailNotificationSender` for consistency with `02-plan.md` §8, which
+> explicitly groups the recipient address with the webhook URL as "the
+> secret" — even though the `MailException` subtypes actually checked
+> (`MailSendException`, `MailParseException`) didn't embed the address in
+> the cases tried. Also hardened `Dispatcher`'s own T-15 catch-all for an
+> unexpected sender exception: it has no way to know whether some future
+> sender's exception message is safe, so it now withholds the message
+> too (class name only; the full stack trace still reaches the log).
+>
+> New tests force each path: a genuine unreachable-host connection
+> failure for Slack, a mocked `MailSendException` carrying a
+> deliberately secret-looking message for Email, and an updated
+> `DispatcherTest` case proving the catch-all's message withholding.
+> Then real, end-to-end proof beyond the unit tests: booted the app with
+> `DEMO_SLACK_WEBHOOK_URL` pointed at an unreachable host containing an
+> obvious fake token, let a real poll cycle hit it, and grepped both the
+> real `delivery_attempts.error_message` column and the actual rendered
+> `/admin/deliveries` HTML and the application's own log output — zero
+> occurrences of the token anywhere, while the sanitized
+> `ResourceAccessException` message remained visible and useful.
+>
+> `.gitignore`: added common local-secret-file patterns (`.env`,
+> `application-local.yml`, etc.) defensively — none currently exist in
+> this project (all config is env-var-driven, nothing written to a file),
+> but the acceptance criterion asks for the patterns to be covered
+> regardless.
+>
+> Dependency re-confirmation: re-read all 12 entries in `pom.xml` against
+> `ai-log.md`. All are accounted for — 10 from T-01's reviewed stack
+> table, plus `spring-boot-starter-security` from T-14 (pre-approved,
+> named in the plan). No undisclosed addition found.
+>
+> All 52 tests pass (3 new, 1 updated to match the now-intentionally-
+> sanitized behavior).
 
 #### T-23 — README / demo script
 - **Status:** [x]

@@ -1,3 +1,14 @@
 target/
 *.class
 *.log
+
+# Local secrets/config overrides - none exist today (all config is via env
+# vars read in application.yml, never written to a file), but these patterns
+# are the common places a real secret would end up if that ever changes.
+.env
+.env.*
+application-local.yml
+application-local.yaml
+application-secrets.yml
+application-secrets.yaml
+*.secrets.yml

@@ -70,9 +70,17 @@ public class Dispatcher {
                 // implementation violating that must still not take down the rest
                 // of this dispatch. No retry: this is the one and only attempt
                 // for this channel, recorded as a failure like any other.
-                log.error("NotificationSender '{}' threw unexpectedly for channel_config {}: {}",
-                        channelConfig.getChannelType(), channelConfig.getId(), e.getMessage(), e);
-                result = DeliveryResult.failure("Unexpected error: " + e.getMessage());
+                //
+                // Deliberately never logs/stores e.getMessage(): unlike
+                // SlackNotificationSender/EmailNotificationSender, which know their
+                // own exception types well enough to sanitize them (see T-22),
+                // Dispatcher has no way to know whether an arbitrary future
+                // sender's exception message embeds that channel's secret. The
+                // stack trace (useful for debugging) still goes to the log; only
+                // the message text is withheld.
+                log.error("NotificationSender '{}' threw unexpectedly for channel_config {}",
+                        channelConfig.getChannelType(), channelConfig.getId(), e);
+                result = DeliveryResult.failure("Unexpected error: " + e.getClass().getSimpleName());
             }
             DeliveryStatus status = result.success() ? DeliveryStatus.SUCCESS : DeliveryStatus.FAILURE;
             deliveryAttemptRepository.save(new DeliveryAttempt(notification, channelConfig, status, result.error()));

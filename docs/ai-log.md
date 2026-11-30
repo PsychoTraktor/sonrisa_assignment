@@ -1018,3 +1018,72 @@ scenarios, not just the two that were already unit-tested.
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-22 — Security pass
+
+**Asked:** Implement T-22: confirm secrets never appear in logs or admin
+responses; `.gitignore` covers local secret/config files; re-confirm no
+undisclosed dependency.
+
+**This "confirm" pass found a real leak, not just confirmed one didn't
+exist.** Didn't assume `channel_configs.config` (already redacted on the
+T-18 users screen) was the only path to a leak — checked empirically
+what Spring actually puts in exception messages, rather than trusting
+intuition. Wrote a throwaway test hitting an unreachable host directly
+through `RestClient`: `ResourceAccessException.getMessage()` embeds the
+full request URL. For a Slack incoming webhook, **the URL is the
+secret**. `SlackNotificationSender` was passing that raw message into
+`DeliveryResult.failure(...)`, which lands in `delivery_attempts.error_message`
+and renders on the T-17 admin-deliveries screen — a real leak into the
+admin UI on a connection-level failure, invisible to every prior manual
+check because those only ever exercised the HTTP-level "no_team" 404
+case (which was already safe — `HttpStatusCodeException`'s message never
+contains the URL).
+
+**Proposed:** Split the catch in `SlackNotificationSender`:
+`HttpStatusCodeException` (safe, passed through) vs. the broader
+`RestClientException` (message withheld, exception class name only).
+Applied the same treatment to `EmailNotificationSender` for consistency
+with `02-plan.md` §8's explicit "webhook URL / email address" grouping —
+even though the specific `MailException` subtypes checked
+(`MailSendException`, `MailParseException`) didn't embed the address in
+the cases tried; chose not to trust that holds for every subtype.
+Also hardened `Dispatcher`'s own T-15 catch-all for an unexpected sender
+exception, since it has no way to know whether some future sender's
+message is safe either — now withholds the message, keeps the stack
+trace for the log.
+
+**Problem hit:** The existing
+`DispatcherTest.senderThrowingUnexpectedlyDoesNotPreventOtherChannelsOrEscapeDispatch`
+asserted the raw exception message appeared in the stored error —
+exactly the behavior just intentionally reversed. Updated it to assert
+the opposite (class name present, the message's secret-looking text
+absent), and gave the thrown exception a deliberately secret-looking
+message so the test actually proves something.
+
+**Verified:** Three new/updated unit tests force each path (a genuine
+unreachable-host connection failure for Slack; a mocked
+`MailSendException` with a deliberately secret-looking message for
+Email; the updated Dispatcher case). Then real, end-to-end proof: booted
+the app with `DEMO_SLACK_WEBHOOK_URL` pointed at an unreachable host
+containing an obvious fake token, let a real poll cycle hit it, and
+grepped the real `delivery_attempts.error_message` column, the actual
+rendered `/admin/deliveries` HTML, and the application's own log output
+— zero occurrences of the token anywhere, sanitized
+`ResourceAccessException` message still visible. All 52 tests pass.
+
+Also: added defensive `.gitignore` patterns for local secret files
+(none exist today, but the criterion asks for coverage regardless), and
+re-read all 12 `pom.xml` entries against this log — all accounted for
+(10 from T-01's stack, `spring-boot-starter-security` from T-14,
+pre-approved both times).
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** `SlackNotificationSender`'s and
+`EmailNotificationSender`'s error-message handling, and `Dispatcher`'s
+catch-all, all changed from "pass the exception message through" to
+"sanitize it" — a real behavior change driven by what this pass found,
+not a preventive guess.

@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -43,9 +44,18 @@ public class SlackNotificationSender implements NotificationSender {
                     .retrieve()
                     .toBodilessEntity();
             return DeliveryResult.ok();
-        } catch (RestClientException e) {
+        } catch (HttpStatusCodeException e) {
+            // HTTP-level failure (4xx/5xx): message is "<status> <reason>: <body>" -
+            // never contains the request URL, so it's safe to log/return as-is.
             log.warn("Slack delivery failed: {}", e.getMessage());
             return DeliveryResult.failure(e.getMessage());
+        } catch (RestClientException e) {
+            // Connection-level failure (DNS, timeout, refused...): exceptions like
+            // ResourceAccessException embed the full request URL in getMessage() -
+            // and for a Slack incoming webhook, the URL IS the secret. Never log or
+            // return that raw message; the exception type alone is enough to debug.
+            log.warn("Slack delivery failed: connection error ({})", e.getClass().getSimpleName());
+            return DeliveryResult.failure("Connection error: " + e.getClass().getSimpleName());
         }
     }
 

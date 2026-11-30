@@ -194,7 +194,10 @@ class DispatcherTest {
 
             @Override
             public DeliveryResult send(NotificationPayload payload, ChannelConfig config) {
-                throw new RuntimeException("sender bug: forgot to catch something");
+                // Deliberately includes something secret-looking, to prove (below)
+                // that Dispatcher's catch-all never passes an arbitrary sender's
+                // raw exception message through - see T-22.
+                throw new RuntimeException("sender bug: forgot to catch secret-webhook-token-xyz");
             }
         };
         NotificationSender emailSender = stubSender("email", DeliveryResult.ok());
@@ -215,7 +218,8 @@ class DispatcherTest {
                 .filter(a -> a.getChannelConfig() == emailConfig).findFirst().orElseThrow();
 
         assertThat(slackAttempt.getStatus()).isEqualTo(DeliveryStatus.FAILURE);
-        assertThat(slackAttempt.getErrorMessage()).contains("sender bug");
+        assertThat(slackAttempt.getErrorMessage()).contains("RuntimeException");
+        assertThat(slackAttempt.getErrorMessage()).doesNotContain("secret-webhook-token-xyz");
         assertThat(emailAttempt.getStatus()).isEqualTo(DeliveryStatus.SUCCESS);
 
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);

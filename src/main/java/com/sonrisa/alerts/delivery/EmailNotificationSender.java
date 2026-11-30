@@ -52,8 +52,15 @@ public class EmailNotificationSender implements NotificationSender {
             mailSender.send(message);
             return DeliveryResult.ok();
         } catch (MailException e) {
-            log.warn("Email delivery failed: {}", e.getMessage());
-            return DeliveryResult.failure(e.getMessage());
+            // Per 02-plan.md §8, an address is treated as part of the channel
+            // secret, same as a webhook URL. Empirically, MailSendException/
+            // MailParseException's own messages didn't embed the recipient in
+            // the cases checked - but rather than trust every MailException
+            // subtype to stay that way, never log/return the raw message; the
+            // exception type alone is enough to debug. Mirrors
+            // SlackNotificationSender's handling of its own (confirmed) leak.
+            log.warn("Email delivery failed: {}", e.getClass().getSimpleName());
+            return DeliveryResult.failure("Email delivery failed: " + e.getClass().getSimpleName());
         }
     }
 }

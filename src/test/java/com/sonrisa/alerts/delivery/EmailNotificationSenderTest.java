@@ -69,6 +69,24 @@ class EmailNotificationSenderTest {
     }
 
     @Test
+    void mailExceptionMessageIsNeverPassedThroughRawEvenIfItLooksSensitive() {
+        // docs/03-tasks.md T-22: 02-plan.md §8 treats the recipient address as
+        // part of the channel "secret," same as a webhook URL. Confirms the
+        // sanitization is unconditional, not just true for the exception
+        // messages actually observed in practice - a MailException's message
+        // is never passed through regardless of what it happens to say.
+        String secretLookingAddress = "super-secret-recipient@sonrisa.local";
+        doThrow(new MailSendException("Failed messages: " + secretLookingAddress))
+                .when(mailSender).send(any(SimpleMailMessage.class));
+
+        DeliveryResult result = sender.send(samplePayload(), emailConfig(secretLookingAddress));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.error()).isNotBlank();
+        assertThat(result.error()).doesNotContain(secretLookingAddress);
+    }
+
+    @Test
     void missingAddressYieldsFailureResultWithoutCallingMailSender() {
         DeliveryResult result = sender.send(samplePayload(), emailConfig(""));
 
