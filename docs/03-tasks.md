@@ -473,16 +473,60 @@ consistently after.
 > `Notification` row, exactly as the first acceptance criterion requires.
 
 #### T-14 — Auth stand-in
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Spring Security minimal setup (seeded users, a static
   credential/token) gating the rule-creation screen to the logged-in user's
   own data; reserves `is_admin` for M3.
 - **Acceptance criteria:**
-  - [ ] Unauthenticated access to the rule-creation screen is rejected.
-  - [ ] An authenticated user sees and can only modify their own rules/
+  - [x] Unauthenticated access to the rule-creation screen is rejected.
+  - [x] An authenticated user sees and can only modify their own rules/
         channel configs.
 - **Dependencies:** T-13
 - **Files/modules:** `.../config/SecurityConfig.java`
+
+> **Dependency note:** Added `spring-boot-starter-security` to `pom.xml`.
+> Treated as pre-approved rather than a fresh ask: it's named explicitly
+> in `02-plan.md` §8 ("Spring Security's basic setup") and in this very
+> task's own description, both already reviewed and approved during
+> Phase 3 — not an unplanned addition.
+>
+> **Implementation:** `SecurityConfig` — HTTP Basic auth, `/health`
+> public, everything else authenticated; a `UserDetailsService` backed by
+> `UserRepository` where every seeded user shares one static password
+> (`SecurityConfig.STATIC_PASSWORD`, explicitly documented as not a real
+> secret — the plan's "static credential" stand-in, made `public` only so
+> tests can reference it rather than duplicating the literal). CSRF is
+> disabled — the Thymeleaf forms have no CSRF token wired in, an accepted
+> simplification for this demo-scale stand-in. `is_admin` is read into a
+> `ROLE_ADMIN`/`ROLE_USER` authority but nothing uses it yet, reserved for
+> M3 as specified.
+>
+> `RuleController` now takes a real `Authentication` parameter instead of
+> T-13's placeholder, resolving the user via `userRepository.findByEmail(authentication.getName())`.
+> Toggle/delete routes now check the resource's owning user matches the
+> authenticated user before acting (`ownedRule`/`ownedChannelConfig`) — a
+> mismatched id is treated identically to a nonexistent one (silent
+> no-op), rather than leaking whether the id exists for someone else.
+>
+> `RuleControllerTest` needed `@Import(SecurityConfig.class)` —
+> `@WebMvcTest` doesn't auto-load arbitrary `@Configuration` classes, so
+> without it the test would exercise a generic Spring Boot Test security
+> default, not the real setup. HTTP Basic headers are built with plain
+> `java.util.Base64`, no `spring-security-test` dependency needed. Two new
+> tests cover cross-user ownership directly (`toggleRuleOwnedBySomeoneElseDoesNothing`,
+> `deleteRuleOwnedBySomeoneElseDoesNothing`). Hit a real test bug along the
+> way: bare `new User(...)` fixtures have a null id until JPA persists
+> them, so comparing ownership by id NPE'd — fixed with
+> `ReflectionTestUtils.setField` to fake distinct ids, rather than
+> weakening the production comparison (by-id avoids forcing a lazy `User`
+> proxy load, which comparing by email would not).
+>
+> Verified against the real running app + real Postgres, not just
+> `RuleControllerTest`: confirmed `/health` stays public, `/rules` returns
+> 401 with no or wrong credentials and 200 with correct ones, and —
+> inserted a genuine second user via `psql` and confirmed they see an
+> empty rule list (not the first user's) and that `POST /rules/1/toggle`
+> as that second user leaves the first user's rule untouched in the DB.
 
 #### T-15 — Independent per-channel failure handling
 - **Status:** [ ]

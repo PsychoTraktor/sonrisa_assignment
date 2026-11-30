@@ -627,3 +627,57 @@ separate GET, which worked exactly as designed.
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-14 — Auth stand-in
+
+**Asked:** Implement T-14: Spring Security minimal setup, seeded users
+with a static credential, gating the rules screen to the logged-in user's
+own data. Unauthenticated access rejected; an authenticated user can only
+touch their own rules/channel configs.
+
+**Dependency decision:** Added `spring-boot-starter-security`. Treated as
+pre-approved rather than a fresh ask — `02-plan.md` §8 names "Spring
+Security's basic setup" explicitly, and T-14's own task description
+(reviewed and approved during Phase 3) says the same — this wasn't an
+unplanned addition.
+
+**Proposed:** `SecurityConfig` — HTTP Basic, `/health` public, everything
+else authenticated, CSRF disabled (plain HTML forms, no token wired in —
+an accepted simplification for this stand-in). One static shared password
+across all seeded users (`SecurityConfig.STATIC_PASSWORD`, explicitly
+documented as not a real secret) via a `UserDetailsService` backed by
+`UserRepository`. `is_admin` maps to `ROLE_ADMIN`/`ROLE_USER` but nothing
+reads that yet — reserved for M3 as specified. `RuleController` now
+resolves the user from a real `Authentication` parameter instead of
+T-13's "only user there is" placeholder, and the toggle/delete routes
+check resource ownership before acting (mismatched id treated the same as
+nonexistent, not as an error that would leak existence).
+
+**Problem hit:** `RuleControllerTest` needed `@Import(SecurityConfig.class)`
+— `@WebMvcTest` doesn't auto-load arbitrary `@Configuration` classes, so
+without it the test would've exercised a generic Spring Boot Test security
+default rather than the real setup. Also hit a real test bug: bare
+`new User(...)` fixtures have a null id until JPA persists them, so the
+ownership check's `getId().equals(...)` NPE'd when testing two different
+users. Fixed with `ReflectionTestUtils.setField` to fake distinct ids in
+the test, rather than weakening the production comparison — comparing by
+id (not email) is deliberate, since it avoids forcing a lazy `User` proxy
+load.
+
+**Verified:** All 34 tests pass (2 new covering cross-user ownership
+directly). Then against the real running app + real Postgres: `/health`
+stays public; `/rules` returns 401 with no or wrong credentials, 200 with
+correct ones; inserted a genuine second user via `psql` and confirmed they
+see an empty rule list (not the seeded user's) and that
+`POST /rules/1/toggle` as that second user leaves the first user's rule
+untouched in the database. Also hit and resolved an unrelated environment
+snag: a stale app process from an earlier task's session was still
+holding port 8080 against a since-destroyed Postgres container — killed
+it before restarting cleanly.
+
+**Decided:** No new human decision needed beyond the dependency
+pre-approval noted above.
+
+**Changed/rejected:** None.

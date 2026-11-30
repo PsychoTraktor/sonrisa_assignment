@@ -6,6 +6,7 @@ import com.sonrisa.alerts.domain.User;
 import com.sonrisa.alerts.repository.AlertRuleRepository;
 import com.sonrisa.alerts.repository.ChannelConfigRepository;
 import com.sonrisa.alerts.repository.UserRepository;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,13 +17,17 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Lets a user manage their own AlertRules and ChannelConfigs - the UI
- * described in 02-plan.md §7. "Current user" is a placeholder (the only
- * seeded user) until T-14 adds real auth - nothing here checks ownership
- * on a toggle/delete by id, since that's explicitly T-14's job, not this
- * task's (see docs/03-tasks.md's T-14 acceptance criteria).
+ * described in 02-plan.md §7, now gated by T-14's auth stand-in.
+ * "Current user" comes from the Spring Security Authentication (username
+ * = email, per SecurityConfig's UserDetailsService) - a real principal,
+ * not T-13's placeholder. Toggle/delete verify the resource belongs to
+ * the current user before acting; a mismatched id is treated the same as
+ * a nonexistent one (silently no-ops), rather than leaking whether the id
+ * exists for someone else.
  */
 @Controller
 public class RuleController {
@@ -45,8 +50,8 @@ public class RuleController {
     }
 
     @GetMapping("/rules")
-    public String showRules(Model model) {
-        User user = currentUser();
+    public String showRules(Model model, Authentication authentication) {
+        User user = currentUser(authentication);
         model.addAttribute("user", user);
         model.addAttribute("rules", alertRuleRepository.findByUser(user));
         model.addAttribute("channelConfigs", channelConfigRepository.findByUser(user));
@@ -54,7 +59,9 @@ public class RuleController {
     }
 
     @PostMapping("/rules")
-    public String createRule(@RequestParam String minMagnitude, RedirectAttributes redirectAttributes) {
+    public String createRule(@RequestParam String minMagnitude,
+                              Authentication authentication,
+                              RedirectAttributes redirectAttributes) {
         double parsedMagnitude;
         try {
             parsedMagnitude = Double.parseDouble(minMagnitude);
@@ -65,13 +72,14 @@ public class RuleController {
 
         Map<String, Object> filters = new HashMap<>();
         filters.put("minMagnitude", parsedMagnitude);
-        alertRuleRepository.save(new AlertRule(currentUser(), "earthquake", filters));
+        alertRuleRepository.save(new AlertRule(currentUser(authentication), "earthquake", filters));
         return "redirect:/rules";
     }
 
     @PostMapping("/rules/{id}/toggle")
-    public String toggleRule(@PathVariable Long id) {
-        alertRuleRepository.findById(id).ifPresent(rule -> {
+    public String toggleRule(@PathVariable Long id, Authentication authentication) {
+        User user = currentUser(authentication);
+        ownedRule(id, user).ifPresent(rule -> {
             rule.setActive(!rule.isActive());
             alertRuleRepository.save(rule);
         });
@@ -79,14 +87,16 @@ public class RuleController {
     }
 
     @PostMapping("/rules/{id}/delete")
-    public String deleteRule(@PathVariable Long id) {
-        alertRuleRepository.deleteById(id);
+    public String deleteRule(@PathVariable Long id, Authentication authentication) {
+        User user = currentUser(authentication);
+        ownedRule(id, user).ifPresent(alertRuleRepository::delete);
         return "redirect:/rules";
     }
 
     @PostMapping("/channel-configs")
     public String createChannelConfig(@RequestParam String channelType,
                                        @RequestParam String value,
+                                       Authentication authentication,
                                        RedirectAttributes redirectAttributes) {
         String error = validateChannelConfig(channelType, value);
         if (error != null) {
@@ -96,13 +106,14 @@ public class RuleController {
 
         Map<String, Object> config = new HashMap<>();
         config.put("slack".equals(channelType) ? "webhookUrl" : "address", value);
-        channelConfigRepository.save(new ChannelConfig(currentUser(), channelType, config));
+        channelConfigRepository.save(new ChannelConfig(currentUser(authentication), channelType, config));
         return "redirect:/rules";
     }
 
     @PostMapping("/channel-configs/{id}/toggle")
-    public String toggleChannelConfig(@PathVariable Long id) {
-        channelConfigRepository.findById(id).ifPresent(config -> {
+    public String toggleChannelConfig(@PathVariable Long id, Authentication authentication) {
+        User user = currentUser(authentication);
+        ownedChannelConfig(id, user).ifPresent(config -> {
             config.setActive(!config.isActive());
             channelConfigRepository.save(config);
         });
@@ -110,9 +121,20 @@ public class RuleController {
     }
 
     @PostMapping("/channel-configs/{id}/delete")
-    public String deleteChannelConfig(@PathVariable Long id) {
-        channelConfigRepository.deleteById(id);
+    public String deleteChannelConfig(@PathVariable Long id, Authentication authentication) {
+        User user = currentUser(authentication);
+        ownedChannelConfig(id, user).ifPresent(channelConfigRepository::delete);
         return "redirect:/rules";
+    }
+
+    private Optional<AlertRule> ownedRule(Long id, User user) {
+        return alertRuleRepository.findById(id)
+                .filter(rule -> rule.getUser().getId().equals(user.getId()));
+    }
+
+    private Optional<ChannelConfig> ownedChannelConfig(Long id, User user) {
+        return channelConfigRepository.findById(id)
+                .filter(config -> config.getUser().getId().equals(user.getId()));
     }
 
     private String validateChannelConfig(String channelType, String value) {
@@ -133,10 +155,9 @@ public class RuleController {
         return null;
     }
 
-    private User currentUser() {
-        // Placeholder until T-14 adds real auth: Option A has exactly one
-        // user, so "the only user there is" stands in for "logged in."
-        return userRepository.findAll().stream().findFirst()
-                .orElseThrow(() -> new IllegalStateException("No user found - has the demo seeder run?"));
+    private User currentUser(Authentication authentication) {
+        String email = authentication.getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("Authenticated principal has no matching User: " + email));
     }
 }
