@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "mag": 2.1, "place": "Place One", "time": 1732968000000, "magType": "ml" },
+      "geometry": { "type": "Point", "coordinates": [1.0, 2.0, 3.0] },
+      "id": "us0001"
+    },
+    {
+      "type": "Feature",
+      "properties": { "mag": 3.4, "place": "Place Two", "time": 1732968060000, "magType": "ml" },
+      "geometry": { "type": "Point", "coordinates": [4.0, 5.0, 6.0] },
+      "id": "us0002"
+    }
+  ]
+}

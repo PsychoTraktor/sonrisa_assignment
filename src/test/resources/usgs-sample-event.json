@@ -1,0 +1,23 @@
+{
+  "type": "Feature",
+  "properties": {
+    "mag": 4.2,
+    "place": "10km NNE of Example City, CA",
+    "time": 1732968000000,
+    "updated": 1732968100000,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000abcd",
+    "status": "reviewed",
+    "tsunami": 0,
+    "sig": 303,
+    "net": "us",
+    "code": "7000abcd",
+    "magType": "mb",
+    "type": "earthquake",
+    "title": "M 4.2 - 10km NNE of Example City, CA"
+  },
+  "geometry": {
+    "type": "Point",
+    "coordinates": [-122.1, 37.5, 8.3]
+  },
+  "id": "us7000abcd"
+}

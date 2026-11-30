@@ -155,15 +155,28 @@ consistently after.
 > deferred automated test.
 
 #### T-05 — USGS `EventSource`
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** `EventSource` interface plus `UsgsEarthquakeSource`:
   `poll()` fetches the live USGS GeoJSON feed, `normalize()` maps a raw
   feature to the canonical `Event` fields.
 - **Acceptance criteria:**
-  - [ ] Unit test using a saved sample USGS JSON fixture (no live network
+  - [x] Unit test using a saved sample USGS JSON fixture (no live network
         call in the test) verifies `normalize()` output fields.
-  - [ ] `poll()` is isolated behind an injectable HTTP client so it's
-        mockable in tests.
+  - [x] `poll()` is isolated behind an injectable HTTP client so it's
+        mockable in tests. *(Spring `RestClient`; tested via
+        `MockRestServiceServer`, no live network call either)*
+
+> **Deviation (beneficial):** `EventSource<R>` is generic over each source's
+> own raw payload type (`JsonNode` for USGS) rather than the plan's untyped
+> `RawEvent` pseudocode, so `poll()`/`normalize()` stay independently
+> testable per source without losing type safety. Added one default method,
+> `fetchNormalizedEvents(Instant)`, that calls `poll` then `normalize` for
+> each result — not in the plan's sketch, but it gives T-06's poller a
+> single non-generic entry point (`List<Event>`) regardless of a source's
+> raw type, avoiding wildcard-cast gymnastics there later. Used the real
+> USGS FDSN Event Web Service (`/fdsnws/event/1/query`, time-ranged by
+> `since`) rather than the fixed-window summary feeds, since it's the
+> documented way to query "events since X" and needs no API key.
 - **Dependencies:** T-03
 - **Files/modules:** `.../ingestion/EventSource.java`,
   `.../ingestion/UsgsEarthquakeSource.java`, test fixture JSON

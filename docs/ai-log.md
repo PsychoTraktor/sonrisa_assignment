@@ -265,3 +265,31 @@ for T-03's own deferred automated test, but a good sign).
 **Decided:** No new human decision needed; implemented as specified.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-05 — USGS `EventSource`
+
+**Asked:** Implement T-05: `EventSource` interface + `UsgsEarthquakeSource`,
+with `normalize()` unit-tested via a saved fixture (no live network call)
+and `poll()` isolated behind an injectable, mockable HTTP client.
+
+**Proposed:** `EventSource<R>` generic interface (`category()`, `poll()`,
+`normalize()`, plus a default `fetchNormalizedEvents()` convenience method)
+rather than the plan's untyped `RawEvent` sketch, so each source keeps type
+safety internally while external callers (T-06's poller) only ever see
+`List<Event>`. `UsgsEarthquakeSource implements EventSource<JsonNode>`,
+using Spring's `RestClient` against the real USGS FDSN Event Web Service
+(`/fdsnws/event/1/query`, time-ranged via `starttime`) — no API key needed.
+Two tests: `normalize()` against a saved single-feature fixture
+(`usgs-sample-event.json`), and `poll()` against a `RestClient.Builder`
+bound to `MockRestServiceServer` with a saved feed fixture
+(`usgs-sample-feed.json`) — neither hits the real network. All 3 tests
+(2 new + the existing health test) pass.
+
+**Decided:** No new human decision needed; the generic-interface refinement
+and the default convenience method were implemented as reasonable,
+flagged extensions of the plan's sketch rather than deviations from its
+intent (both documented in `docs/03-tasks.md`).
+
+**Changed/rejected:** None.
