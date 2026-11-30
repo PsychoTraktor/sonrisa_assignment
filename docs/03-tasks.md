@@ -744,3 +744,30 @@ consistently after.
         non-trivial choice was made or changed.
 - **Dependencies:** All of the above
 - **Files/modules:** `docs/ai-log.md`
+
+---
+
+## M9x — Review fixes
+
+Arising from `docs/04-review.md` (Phase 5 review). Numbered separately
+from M1–M4's sequential plan so it's clear these were found by review,
+not pre-planned.
+
+#### T-91 — Fix `DemoDataSeeder` atomicity + add test coverage
+- **Status:** [ ]
+- **Description:** `docs/04-review.md` finding H1: `seedDemoUser()` makes
+  three separate, independently-committing `save()` calls; a crash
+  between them leaves a user with no rule/channel, and the idempotency
+  check (keyed only on the user's existence) can never detect or repair
+  that on a later restart. Wrap the method so it's all-or-nothing, and
+  add the test coverage that's never existed for this class.
+- **Acceptance criteria:**
+  - [ ] A simulated failure between the user save and the rule/channel
+        saves leaves no partial state (verified by a test, not just
+        reasoning about `@Transactional`).
+  - [ ] A normal run still seeds user + rule + channel + admin exactly
+        once, and a second run is a no-op (regression coverage for
+        existing behavior).
+- **Dependencies:** T-04 (the code being fixed), docs/04-review.md
+- **Files/modules:** `.../seed/DemoDataSeeder.java`,
+  `src/test/java/.../seed/DemoDataSeederTest.java`

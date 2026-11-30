@@ -816,3 +816,65 @@ both, with the summary info rendering correctly.
 **Changed/rejected:** None.
 
 This completes **M3 — Admin view** (T-16, T-17, T-18).
+
+---
+
+## 2026-11-30 — Phase 5: Review
+
+**Asked:** Act as a strict senior reviewer of the codebase against the
+brief and `docs/02-plan.md`. Write `docs/04-review.md` with brief
+compliance (yes/partial/no + evidence), an extensibility check (actually
+sketch adding a dummy third channel, count files changed, fix if it
+exceeds the plan's promise), and bugs/security/missing-tests/rough edges
+ranked by severity. Then fix the high-severity items as new T-9X tasks
+using the same task loop.
+
+**Proposed:** Read through the real code (not from memory) before
+writing anything: `RuleController`, `DemoDataSeeder`, `rules.html`,
+grepped for `th:utext` (XSS check — none found), inventoried test files
+against source files to find coverage gaps, and pulled the plan's exact
+channel-extensibility wording to check the trace against the literal
+promise rather than my recollection of it.
+
+**Brief compliance:** alerts/email+Slack/extensibility/admin all met;
+"breaking news, market movements, natural disasters" only partially —
+one disaster sub-type (earthquakes) implemented, news/markets never
+built. Not an oversight — `01-scope.md` named this trade-off explicitly
+up front as Option A's scope.
+
+**Extensibility check:** traced adding a `TeamsNotificationSender`
+without writing it — 1 new file (`TeamsNotificationSender.java`), 2
+edited (`RuleController.java`'s hardcoded channel-type validation,
+`rules.html`'s `<select>`). Zero change to `Matcher`, `Dispatcher`, or
+the schema. This matches `02-plan.md` §4's literal promise — it even
+lists the UI touch as step 4 of "the whole job" — so the review's own
+trigger condition ("if more than the plan promised") wasn't met. No fix
+applied for this one; noted the two-channel-type hardcoding as a
+low-severity rough edge instead, left alone.
+
+**Findings, ranked:** one **high** — `DemoDataSeeder.seedDemoUser()`
+makes three separate, independently-committing saves (user, rule,
+channel), and the idempotency check only looks at the user's existence;
+a crash between saves (a scenario this review hit for real, repeatedly,
+by design, across earlier tasks' timed manual-verification runs) leaves
+a permanently half-seeded demo with no self-healing path, and zero test
+coverage exists for the class at all. Four **medium** findings logged but
+not fixed (a silent `0.0` coercion in `EarthquakeFilterEvaluator` with no
+live trigger today; the missing seeder test, bundled into the same fix as
+the atomicity bug; synchronous single-threaded dispatch latency — real,
+per T-12's own measurements, but squarely inside what `01-scope.md`
+already excluded as "horizontal scaling, queues, distributed workers";
+and `EventPoller`'s in-memory lookback resetting on restart). Several
+**low/accepted** items restated for completeness (CSRF off, shared static
+password, HTTP Basic over plain HTTP, no README yet — tracked as T-23)
+plus the standing, non-code-fixable gap that Testcontainers has never
+worked in this environment, so every "integration test" in the project
+has been either mocked or manually verified against real services.
+
+**Decided:** Only the one high-severity finding (H1) gets fixed now,
+as T-91, added to `docs/03-tasks.md` under a new "M9x — Review fixes"
+heading (kept separate from M1–M4's numbering so it's visible that this
+was found by review, not pre-planned).
+
+**Changed/rejected:** None — this was a documentation/analysis step; the
+actual fix is T-91, implemented next.
