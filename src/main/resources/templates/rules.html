@@ -17,7 +17,10 @@
     </style>
 </head>
 <body>
-<nav th:if="${user.admin}"><a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a></nav>
+<nav th:if="${user.admin}">
+    <a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a>
+    | <a th:href="@{/admin/deliveries}">Admin: Deliveries</a>
+</nav>
 <h1>My Alerts</h1>
 <p>Signed in as <strong th:text="${user.email}">user@example.com</strong></p>
 

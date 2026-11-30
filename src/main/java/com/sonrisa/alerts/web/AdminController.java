@@ -1,8 +1,11 @@
 package com.sonrisa.alerts.web;
 
+import com.sonrisa.alerts.domain.DeliveryAttempt;
 import com.sonrisa.alerts.domain.Event;
+import com.sonrisa.alerts.repository.DeliveryAttemptRepository;
 import com.sonrisa.alerts.repository.EventRepository;
 import com.sonrisa.alerts.repository.NotificationRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,10 +26,14 @@ public class AdminController {
 
     private final EventRepository eventRepository;
     private final NotificationRepository notificationRepository;
+    private final DeliveryAttemptRepository deliveryAttemptRepository;
 
-    public AdminController(EventRepository eventRepository, NotificationRepository notificationRepository) {
+    public AdminController(EventRepository eventRepository,
+                            NotificationRepository notificationRepository,
+                            DeliveryAttemptRepository deliveryAttemptRepository) {
         this.eventRepository = eventRepository;
         this.notificationRepository = notificationRepository;
+        this.deliveryAttemptRepository = deliveryAttemptRepository;
     }
 
     @GetMapping("/events")
@@ -41,5 +48,12 @@ public class AdminController {
         model.addAttribute("events", events);
         model.addAttribute("notificationCounts", notificationCounts);
         return "admin-events";
+    }
+
+    @GetMapping("/deliveries")
+    public String showDeliveries(Model model) {
+        List<DeliveryAttempt> attempts = deliveryAttemptRepository.findRecentWithDetails(PageRequest.of(0, 50));
+        model.addAttribute("attempts", attempts);
+        return "admin-deliveries";
     }
 }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - Deliveries</title>
+    <style>
+        body { font-family: sans-serif; max-width: 1024px; margin: 2rem auto; color: #222; }
+        h1 { margin-top: 0; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
+        nav a { margin-right: 1rem; }
+        .status-success { color: #0a7a0a; }
+        .status-failure { color: #a00; }
+        .error-message { font-family: monospace; font-size: 0.85em; color: #a00; }
+    </style>
+</head>
+<body>
+<nav>
+    <a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a>
+    | <a th:href="@{/admin/deliveries}">Admin: Deliveries</a>
+</nav>
+<h1>Recent Delivery Attempts</h1>
+<p>Most recent 50 attempts, newest first.</p>
+
+<table>
+    <thead>
+    <tr><th>Attempted</th><th>User</th><th>Event</th><th>Channel</th><th>Status</th><th>Error</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="attempt : ${attempts}">
+        <td th:text="${attempt.attemptedAt}">2026-01-01T00:00:00Z</td>
+        <td th:text="${attempt.notification.user.email}">user@example.com</td>
+        <td th:text="${attempt.notification.event.category + ' (' + attempt.notification.event.externalId + ')'}">earthquake (us1234)</td>
+        <td th:text="${attempt.channelConfig.channelType}">slack</td>
+        <td th:text="${attempt.status}"
+            th:class="${attempt.status.name() == 'SUCCESS'} ? 'status-success' : 'status-failure'">SUCCESS</td>
+        <td class="error-message" th:text="${attempt.errorMessage}">-</td>
+    </tr>
+    <tr th:if="${attempts.isEmpty()}">
+        <td colspan="6"><em>No delivery attempts yet.</em></td>
+    </tr>
+    </tbody>
+</table>
+
+</body>
+</html>

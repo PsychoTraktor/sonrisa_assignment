@@ -751,3 +751,36 @@ exactly.
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-17 — Admin: delivery outcomes screen
+
+**Asked:** Implement T-17: extend the admin area with a read-only
+`delivery_attempts` view joined to notification/user/event, showing
+status/timestamp/channel/error.
+
+**Caught a real correctness risk before it shipped:** `open-in-view` was
+deliberately set `false` in T-01, so the Hibernate session is gone by the
+time Thymeleaf renders. This is the first admin screen to need
+`DeliveryAttempt`'s lazy associations (`notification`, its `user`/
+`event`, `channelConfig`) — touching any of them from the template
+without eager loading would throw `LazyInitializationException`, not
+just an extra query. Added `DeliveryAttemptRepository.findRecentWithDetails`,
+a `JOIN FETCH` query loading everything the template needs in one pass.
+
+**Why this specifically needed real verification:** this exact failure
+mode is invisible to `@WebMvcTest`/mocked-repository tests — a mock
+returns whatever object graph the test constructs directly, no real
+session to close, so a missing `JOIN FETCH` would pass every unit test
+and still blow up against real data. Against the real app + real
+Postgres: added an email channel config via `psql` (T-11/T-12's approach)
+to get real success rows alongside real Slack failures, and confirmed the
+rendered screen shows both correctly with no `LazyInitializationException`
+— `error_message` populated on failure, empty on success.
+
+**Verified:** All 42 tests pass (3 new, `AdminControllerTest`).
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.

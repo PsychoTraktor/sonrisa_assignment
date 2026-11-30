@@ -602,16 +602,38 @@ consistently after.
 > and notification counts match a direct `psql` query exactly.
 
 #### T-17 — Admin: delivery outcomes screen
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Extend the admin area with a read-only view of recent
   `delivery_attempts`, joined to notification/user/event, showing status,
   timestamp, channel type, and error message on failure.
 - **Acceptance criteria:**
-  - [ ] Successful and failed attempts both render with correct detail.
-  - [ ] A failure shows its `error_message`.
+  - [x] Successful and failed attempts both render with correct detail.
+  - [x] A failure shows its `error_message`.
 - **Dependencies:** T-09, T-16
 - **Files/modules:** `.../web/AdminController.java`,
   `src/main/resources/templates/admin-deliveries.html`
+
+> **Note — a real correctness risk, caught before it shipped:**
+> `spring.jpa.hibernate.ddl-auto`/`open-in-view` was deliberately set to
+> `false` back in T-01, meaning the Hibernate session is gone by the time
+> Thymeleaf renders. This screen is the first one to traverse
+> `DeliveryAttempt`'s lazy associations (`notification`, its `user`/
+> `event`, `channelConfig`) — touching any of them from the template
+> without eager loading would throw `LazyInitializationException`, not
+> just cost an extra query. Used `DeliveryAttemptRepository.findRecentWithDetails`,
+> a `JOIN FETCH` query loading every association the template needs in
+> one pass, rather than relying on lazy access or N+1 lookups.
+>
+> This risk is specifically invisible to `@WebMvcTest`/mocked-repository
+> tests, since a mock just returns whatever object graph the test
+> constructs directly — there's no real Hibernate session to close, so a
+> missing `JOIN FETCH` would pass every unit test and still blow up for
+> real. Verified against the real app + real Postgres: added an email
+> channel config via `psql` (same approach as T-11/T-12) to get real
+> success rows alongside the real Slack failures, and confirmed the
+> rendered screen shows both with correct user/event/channel detail and
+> the right `error_message` (populated on failure, empty on success) —
+> no `LazyInitializationException`. All 42 tests pass (3 new).
 
 #### T-18 — Admin: users & rules screen (with redaction)
 - **Status:** [ ]

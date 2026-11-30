@@ -13,7 +13,10 @@
     </style>
 </head>
 <body>
-<nav><a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a></nav>
+<nav>
+    <a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a>
+    | <a th:href="@{/admin/deliveries}">Admin: Deliveries</a>
+</nav>
 <h1>Recently Ingested Events</h1>
 <p>Most recent 50 events, newest first.</p>
 
