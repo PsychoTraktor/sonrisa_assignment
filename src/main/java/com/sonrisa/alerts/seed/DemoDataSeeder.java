@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Stands in for the rule-creation UI (T-13) and auth stand-in (T-14): seeds one
@@ -55,29 +56,45 @@ public class DemoDataSeeder implements CommandLineRunner {
         seedAdminUser();
     }
 
+    /**
+     * Each piece (user, rule, channel) is checked and created independently,
+     * rather than gating everything on just the user's existence - see
+     * docs/04-review.md finding H1. The three saves are not wrapped in one
+     * transaction; if the process dies between them, this method is
+     * idempotent per-piece and self-heals on the next run instead of seeing
+     * "user exists" and permanently skipping the rest. (A @Transactional
+     * all-or-nothing approach was considered instead, but its rollback
+     * behavior can't actually be exercised by a plain unit test in this
+     * environment - it needs a real Spring-managed transaction - so this
+     * self-healing design was chosen because it's both the fix and
+     * independently verifiable with mocks.)
+     */
     private void seedDemoUser() {
-        if (userRepository.findByEmail(DEMO_USER_EMAIL).isPresent()) {
-            log.info("Demo data already seeded ({}), skipping.", DEMO_USER_EMAIL);
-            return;
+        Optional<User> existing = userRepository.findByEmail(DEMO_USER_EMAIL);
+        User user = existing.orElseGet(() -> userRepository.save(new User("Demo User", DEMO_USER_EMAIL, false)));
+        if (existing.isEmpty()) {
+            log.info("Seeded demo user {}.", DEMO_USER_EMAIL);
         }
 
-        User user = userRepository.save(new User("Demo User", DEMO_USER_EMAIL, false));
-
-        Map<String, Object> filters = new HashMap<>();
-        // Low on purpose: lets the walking skeleton (T-10) fire on a real USGS
-        // event without waiting for a specific magnitude to occur.
-        filters.put("minMagnitude", 1.0);
-        alertRuleRepository.save(new AlertRule(user, "earthquake", filters));
-
-        if (slackWebhookUrl.isBlank()) {
-            log.warn("No demo.slack-webhook-url configured; seeding a placeholder. "
-                    + "Set the DEMO_SLACK_WEBHOOK_URL env var to a real incoming webhook before T-10's manual verification.");
+        if (alertRuleRepository.findByUser(user).isEmpty()) {
+            Map<String, Object> filters = new HashMap<>();
+            // Low on purpose: lets the walking skeleton (T-10) fire on a real USGS
+            // event without waiting for a specific magnitude to occur.
+            filters.put("minMagnitude", 1.0);
+            alertRuleRepository.save(new AlertRule(user, "earthquake", filters));
+            log.info("Seeded earthquake alert rule for {}.", DEMO_USER_EMAIL);
         }
-        Map<String, Object> config = new HashMap<>();
-        config.put("webhookUrl", slackWebhookUrl.isBlank() ? PLACEHOLDER_WEBHOOK_URL : slackWebhookUrl);
-        channelConfigRepository.save(new ChannelConfig(user, "slack", config));
 
-        log.info("Seeded demo user {}, one earthquake alert rule, and one Slack channel config.", DEMO_USER_EMAIL);
+        if (channelConfigRepository.findByUser(user).isEmpty()) {
+            if (slackWebhookUrl.isBlank()) {
+                log.warn("No demo.slack-webhook-url configured; seeding a placeholder. "
+                        + "Set the DEMO_SLACK_WEBHOOK_URL env var to a real incoming webhook before T-10's manual verification.");
+            }
+            Map<String, Object> config = new HashMap<>();
+            config.put("webhookUrl", slackWebhookUrl.isBlank() ? PLACEHOLDER_WEBHOOK_URL : slackWebhookUrl);
+            channelConfigRepository.save(new ChannelConfig(user, "slack", config));
+            log.info("Seeded Slack channel config for {}.", DEMO_USER_EMAIL);
+        }
     }
 
     private void seedAdminUser() {

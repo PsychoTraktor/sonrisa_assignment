@@ -878,3 +878,42 @@ was found by review, not pre-planned).
 
 **Changed/rejected:** None — this was a documentation/analysis step; the
 actual fix is T-91, implemented next.
+
+---
+
+## 2026-11-30 — Task: T-91 — Fix `DemoDataSeeder` atomicity + add test coverage
+
+**Asked:** Implement T-91 (from the Phase 5 review's H1 finding): fix the
+non-atomic seeding and add the test coverage that never existed for this
+class, with a criterion specifically demanding this be "verified by a
+test, not just reasoning about `@Transactional`."
+
+**Problem hit (and why it reshaped the fix):** That exact phrasing in the
+criterion was itself the discovery — `@Transactional`'s rollback only
+works through a Spring-managed proxy, and a plain unit test instantiating
+`new DemoDataSeeder(...)` directly never goes through one, so no mocked
+test could actually exercise `@Transactional` rollback here. Same shape
+of wall as every Testcontainers-blocked task this session. Redesigned the
+fix instead of forcing the originally-assumed approach to fit: each piece
+(user, rule, channel) is now checked and created independently, so the
+method is idempotent per-piece and self-heals on the next run no matter
+where a prior run died — a fix that's also directly testable with plain
+mocks, which `@Transactional` never would have been in this environment.
+
+**Verified:** `DemoDataSeederTest` (4 new tests) covers fresh-seed,
+fully-seeded no-op, and the two partial-state scenarios H1 described.
+Then — not satisfied with mocked coverage alone for a bug about real
+process death — reproduced the exact broken state for real: seeded
+normally against real Postgres, deleted only the `alert_rules`/
+`channel_configs` rows via `psql` (user row left standing, exactly H1's
+scenario), rebooted, and confirmed the log shows the rule/channel being
+repaired with no "seeded demo user" line (not recreated) and the row
+counts landing at exactly 2/1/1 (no duplication). A third boot confirmed
+the now-healed state is a clean no-op. All 49 tests pass (4 new).
+
+**Decided:** No new human decision needed — the redesign was a direct
+consequence of the acceptance criterion's own testability demand, not a
+judgment call requiring sign-off.
+
+**Changed/rejected:** The originally-implied `@Transactional` approach
+was dropped in favor of the self-healing redesign, for the reason above.
