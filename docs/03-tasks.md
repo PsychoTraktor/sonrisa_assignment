@@ -722,16 +722,44 @@ consistently after.
   `.../config/SecurityConfig.java`
 
 #### T-23 — README / demo script
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Document how to run the demo end to end: `docker compose
   up`, seed data, how to trigger/observe a sample event (given real
   earthquakes are unpredictable), how to check Mailpit and Slack, how to
   view the admin screens.
 - **Acceptance criteria:**
-  - [ ] A reviewer following the README from a clean checkout can reach a
+  - [x] A reviewer following the README from a clean checkout can reach a
         working end-to-end demo without asking a question.
 - **Dependencies:** T-10, T-17, T-21
 - **Files/modules:** `README.md`
+
+> **Deviation:** Done out of sequence, directly requested as the "final
+> phase" alongside `docs/AI-USAGE.md`, rather than waiting for T-19–T-22
+> (still open — see below). `docs/02-plan.md`'s listed dependency on
+> "T-21 Docker Compose finalization" was never formally done as its own
+> task either, but `docker-compose.yml` has worked reliably across every
+> manual verification run since T-01, so the README documents it as-is
+> rather than blocking on a task that was never actually necessary in
+> practice. The README includes a "how to add a new channel" walkthrough
+> drawn directly from `docs/04-review.md`'s extensibility trace, which
+> wasn't originally in this task's acceptance criteria but was requested
+> alongside it.
+
+#### T-23b — `docs/AI-USAGE.md`
+- **Status:** [x]
+- **Description:** Not in the original plan — requested directly as part
+  of the "final phase," alongside T-23. An honest, reviewer-facing account
+  of the AI workflow used, where it saved time, where it was overridden
+  (with concrete `ai-log.md` citations), what was verified manually (and
+  the honest caveat that almost all of that verification was AI-executed
+  and human-reviewed, not independently reproduced), and limitations.
+- **Acceptance criteria:**
+  - [x] Every "overrode/corrected" claim cites a real, checkable
+        `ai-log.md` entry rather than a reconstructed-from-memory example.
+  - [x] Limitations section names the still-open M4 gaps (T-19, T-21,
+        T-22, T-24) rather than implying the plan fully completed.
+- **Dependencies:** `docs/ai-log.md` (the whole history)
+- **Files/modules:** `docs/AI-USAGE.md`
 
 #### T-24 — Close out the AI log
 - **Status:** [ ]

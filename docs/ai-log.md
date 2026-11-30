@@ -917,3 +917,57 @@ judgment call requiring sign-off.
 
 **Changed/rejected:** The originally-implied `@Transactional` approach
 was dropped in favor of the self-healing redesign, for the reason above.
+
+---
+
+## 2026-11-30 — Final phase: README.md and docs/AI-USAGE.md
+
+**Asked:** Write `README.md` (what it is, architecture summary linking
+the docs, how to run it locally, how to configure email/Slack
+credentials, how to run the tests, a demo walkthrough, and "how to add a
+new channel" in under 10 steps) and `docs/AI-USAGE.md` (written for the
+reviewer: the scope→plan→tasks→implement→review workflow and why, where
+AI saved the most time, where the human overrode/corrected it with
+concrete `ai-log.md` examples, what was verified manually and how, and
+limitations/what would be done differently — honest, not oversold). Link
+everything from the README.
+
+**Proposed:** `docs/AI-USAGE.md` cites six concrete override/correction
+examples directly from this log (the Option A scope choice over the
+AI's Option B recommendation; the full Node/TS→Java/Spring stack
+replacement; the one-real-one-stub→both-real channel decision; T-09's
+two directly-asked design questions; T-10's local-stub-over-real-Slack
+substitution; T-91's acceptance criterion forcing the `@Transactional`
+approach to be dropped) rather than reconstructing examples from memory.
+It also states plainly that nearly all "manual verification" in this
+project was AI-executed and human-reviewed, not independently reproduced
+by the human outside the session — a materially weaker form of evidence
+than it might otherwise sound like, and the Limitations section says so.
+`README.md`'s "how to add a new channel" section is the literal trace
+from `docs/04-review.md`'s extensibility check (6 steps, 1 new file + 2
+edited), not a re-derived or idealized version of it.
+
+**Problem hit:** Neither document's content could honestly claim M4 is
+finished — T-19 (reliability edge cases), T-21 (a dedicated Compose
+finalization pass), T-22 (a dedicated security pass), and T-24 (a final
+ai-log close-out) were never done as discrete tasks, and T-20 (Slack
+contract tests) is largely already covered by T-08's existing test but
+was never formally ticked as its own line item. Named all of this
+explicitly in both documents rather than letting the README's tone imply
+a fully completed plan.
+
+**Decided:** Marked T-23 (README) done, out of its originally-planned
+sequence (it listed T-21 as a dependency, which was never done as its
+own task) — directly requested as part of this "final phase," alongside
+a new, not-originally-planned task for `docs/AI-USAGE.md` (T-23b).
+
+**Changed/rejected:** None in code — this was a documentation step. The
+`docs/03-tasks.md` dependency chain (`T-23` → `T-21`) was knowingly not
+honored in sequence; noted as a deviation there rather than silently
+ignored.
+
+**Verified:** Re-ran `mvn test` before writing the README's test-count
+claim (49 passing) rather than citing a remembered number, and grepped
+the test sources for actual Testcontainers usage (found only a comment
+referencing it, no real invocation) before claiming `mvn test` runs
+without Docker.
