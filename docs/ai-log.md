@@ -681,3 +681,40 @@ it before restarting cleanly.
 pre-approval noted above.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-15 — Independent per-channel failure handling
+
+**Asked:** Implement T-15: confirm and harden that `Dispatcher` isolates
+each channel's failure, and that there's no retry.
+
+**Found a real gap, not just a confirmation:** `Dispatcher`'s
+`sender.send(...)` call had no try/catch. Isolation only held because
+both current senders are well-behaved by their own contract (documented
+to never throw) — nothing in `Dispatcher` itself enforced that. A future
+or buggy `NotificationSender` throwing would have aborted the entire
+dispatch, including the final `notificationRepository.save()`, skipping
+every later channel in the loop, not just the broken one. This wasn't
+theoretical cleanup — it's exactly the kind of gap "confirm and harden"
+in the task description was pointing at.
+
+**Proposed:** Wrapped the `send()` call in try/catch, converting an
+unexpected exception into a `DeliveryResult.failure(...)` — same as any
+other failure path, logged, no retry (this is still the one and only
+attempt for that channel). Two new tests:
+`senderThrowingUnexpectedlyDoesNotPreventOtherChannelsOrEscapeDispatch`
+(a sender that throws instead of returning a result — the actual new
+behavior under test) and `eachChannelIsAttemptedExactlyOnceNoRetryOnFailure`
+(explicit call-count assertions, not just absence of retry logic). Noted
+in `docs/03-tasks.md` that the "Slack fails + email succeeds" scenario in
+the acceptance criteria was already covered by T-12's test for the
+*returns-failure* case — this task's actual contribution was the
+*throws-instead* case.
+
+**Verified:** All 36 tests pass (2 new). Reconfirmed a clean app boot
+against real Postgres since `Dispatcher.java` changed.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.

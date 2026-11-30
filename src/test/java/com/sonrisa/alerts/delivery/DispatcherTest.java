@@ -177,6 +177,71 @@ class DispatcherTest {
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
     }
 
+    @Test
+    void senderThrowingUnexpectedlyDoesNotPreventOtherChannelsOrEscapeDispatch() {
+        User user = user();
+        Notification notification = notification(user);
+        ChannelConfig slackConfig = slackConfig(user);
+        ChannelConfig emailConfig = new ChannelConfig(user, "email", Map.of("address", "demo@sonrisa.local"));
+
+        // A NotificationSender is contracted to never throw - this simulates one
+        // violating that contract, to prove Dispatcher doesn't just trust it.
+        NotificationSender throwingSlackSender = new NotificationSender() {
+            @Override
+            public String type() {
+                return "slack";
+            }
+
+            @Override
+            public DeliveryResult send(NotificationPayload payload, ChannelConfig config) {
+                throw new RuntimeException("sender bug: forgot to catch something");
+            }
+        };
+        NotificationSender emailSender = stubSender("email", DeliveryResult.ok());
+        Dispatcher dispatcher = new Dispatcher(channelConfigRepository, notificationRepository,
+                deliveryAttemptRepository, List.of(throwingSlackSender, emailSender));
+
+        given(channelConfigRepository.findByUserAndActiveTrue(user)).willReturn(List.of(slackConfig, emailConfig));
+
+        dispatcher.dispatch(notification); // must not throw
+
+        ArgumentCaptor<DeliveryAttempt> attemptCaptor = ArgumentCaptor.forClass(DeliveryAttempt.class);
+        verify(deliveryAttemptRepository, org.mockito.Mockito.times(2)).save(attemptCaptor.capture());
+
+        List<DeliveryAttempt> attempts = attemptCaptor.getAllValues();
+        DeliveryAttempt slackAttempt = attempts.stream()
+                .filter(a -> a.getChannelConfig() == slackConfig).findFirst().orElseThrow();
+        DeliveryAttempt emailAttempt = attempts.stream()
+                .filter(a -> a.getChannelConfig() == emailConfig).findFirst().orElseThrow();
+
+        assertThat(slackAttempt.getStatus()).isEqualTo(DeliveryStatus.FAILURE);
+        assertThat(slackAttempt.getErrorMessage()).contains("sender bug");
+        assertThat(emailAttempt.getStatus()).isEqualTo(DeliveryStatus.SUCCESS);
+
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
+        verify(notificationRepository).save(notification);
+    }
+
+    @Test
+    void eachChannelIsAttemptedExactlyOnceNoRetryOnFailure() {
+        User user = user();
+        Notification notification = notification(user);
+        ChannelConfig slackConfig = slackConfig(user);
+
+        NotificationSender countingSlackSender = org.mockito.Mockito.mock(NotificationSender.class);
+        given(countingSlackSender.type()).willReturn("slack");
+        given(countingSlackSender.send(any(), any())).willReturn(DeliveryResult.failure("webhook returned 500"));
+
+        Dispatcher dispatcher = new Dispatcher(channelConfigRepository, notificationRepository,
+                deliveryAttemptRepository, List.of(countingSlackSender));
+        given(channelConfigRepository.findByUserAndActiveTrue(user)).willReturn(List.of(slackConfig));
+
+        dispatcher.dispatch(notification);
+
+        verify(countingSlackSender, org.mockito.Mockito.times(1)).send(any(), any());
+        verify(deliveryAttemptRepository, org.mockito.Mockito.times(1)).save(any());
+    }
+
     private NotificationSender stubSender(String type, DeliveryResult result) {
         return new NotificationSender() {
             @Override

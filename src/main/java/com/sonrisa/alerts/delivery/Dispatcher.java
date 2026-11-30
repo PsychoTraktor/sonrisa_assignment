@@ -61,7 +61,19 @@ public class Dispatcher {
                 continue;
             }
 
-            DeliveryResult result = sender.send(buildPayload(notification), channelConfig);
+            DeliveryResult result;
+            try {
+                result = sender.send(buildPayload(notification), channelConfig);
+            } catch (Exception e) {
+                // NotificationSender implementations are contracted to never throw
+                // (always return a DeliveryResult) - but one buggy or future
+                // implementation violating that must still not take down the rest
+                // of this dispatch. No retry: this is the one and only attempt
+                // for this channel, recorded as a failure like any other.
+                log.error("NotificationSender '{}' threw unexpectedly for channel_config {}: {}",
+                        channelConfig.getChannelType(), channelConfig.getId(), e.getMessage(), e);
+                result = DeliveryResult.failure("Unexpected error: " + e.getMessage());
+            }
             DeliveryStatus status = result.success() ? DeliveryStatus.SUCCESS : DeliveryStatus.FAILURE;
             deliveryAttemptRepository.save(new DeliveryAttempt(notification, channelConfig, status, result.error()));
 

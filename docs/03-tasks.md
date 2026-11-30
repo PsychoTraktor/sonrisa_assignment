@@ -529,18 +529,38 @@ consistently after.
 > as that second user leaves the first user's rule untouched in the DB.
 
 #### T-15 — Independent per-channel failure handling
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Confirm and harden that each `NotificationSender.send()`
   call in `Dispatcher` is isolated — one channel failing can't throw and
   skip the rest, and never retries automatically.
 - **Acceptance criteria:**
-  - [ ] Test matrix: Slack fails + email succeeds → email's
+  - [x] Test matrix: Slack fails + email succeeds → email's
         `delivery_attempts` row is still `success`; no exception escapes
-        `Dispatcher`.
-  - [ ] No retry attempt occurs for the failed channel (one row per attempt
+        `Dispatcher`. *(the "returns a failure result" case was already
+        covered by T-12's test; this task's real contribution was the
+        "throws instead" case — see note)*
+  - [x] No retry attempt occurs for the failed channel (one row per attempt
         per channel, per `02-plan.md` §6).
 - **Dependencies:** T-12
 - **Files/modules:** `.../delivery/Dispatcher.java`
+
+> **Note — a real gap, not just confirmation:** "Confirm and harden"
+> turned out to mean more than re-checking existing behavior.
+> `sender.send(...)` in `Dispatcher` had no try/catch — isolation only
+> held because `SlackNotificationSender`/`EmailNotificationSender` are
+> both well-behaved by their own contract (never throw). Nothing in
+> `Dispatcher` itself enforced that contract: a future or buggy
+> `NotificationSender` throwing would have aborted the whole dispatch,
+> including the final `notificationRepository.save()` — skipping every
+> later channel in the loop, not just the broken one. Added a try/catch
+> around the `send()` call converting an unexpected exception into a
+> `DeliveryResult.failure(...)`, same as any other failure — defense in
+> depth, not a response to anything actually breaking. Two new tests:
+> `senderThrowingUnexpectedlyDoesNotPreventOtherChannelsOrEscapeDispatch`
+> (a sender that throws instead of returning a result) and
+> `eachChannelIsAttemptedExactlyOnceNoRetryOnFailure` (explicit call-count
+> assertion, not just an absence of retry logic). All 36 tests pass (2
+> new); also reconfirmed a clean app boot against real Postgres.
 
 ---
 
