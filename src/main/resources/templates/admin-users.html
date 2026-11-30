@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - Users</title>
+    <style>
+        body { font-family: sans-serif; max-width: 960px; margin: 2rem auto; color: #222; }
+        h1, h2 { margin-top: 2rem; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
+        nav a { margin-right: 1rem; }
+        .user-block { margin-bottom: 2rem; border: 1px solid #ddd; border-radius: 6px; padding: 1rem; }
+        .inactive { color: #999; }
+        .admin-badge { background: #eef; color: #335; border-radius: 3px; padding: 0.1rem 0.4rem; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+<nav>
+    <a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a>
+    | <a th:href="@{/admin/deliveries}">Admin: Deliveries</a> | <a th:href="@{/admin/users}">Admin: Users</a>
+</nav>
+<h1>Users</h1>
+
+<div class="user-block" th:each="u : ${users}">
+    <h2>
+        <span th:text="${u.email}">user@example.com</span>
+        <span class="admin-badge" th:if="${u.admin}">admin</span>
+    </h2>
+
+    <h3>Alert rules</h3>
+    <table>
+        <thead><tr><th>Category</th><th>Filters</th><th>Status</th></tr></thead>
+        <tbody>
+        <tr th:each="rule : ${rulesByUser.get(u.id)}" th:class="${rule.active ? '' : 'inactive'}">
+            <td th:text="${rule.category}">earthquake</td>
+            <td th:text="${rule.filters}">{minMagnitude=1.0}</td>
+            <td th:text="${rule.active ? 'active' : 'inactive'}">active</td>
+        </tr>
+        <tr th:if="${rulesByUser.get(u.id).isEmpty()}"><td colspan="3"><em>No rules.</em></td></tr>
+        </tbody>
+    </table>
+
+    <h3>Channels</h3>
+    <table>
+        <thead><tr><th>Type</th><th>Status</th></tr></thead>
+        <tbody>
+        <tr th:each="channel : ${channelsByUser.get(u.id)}" th:class="${channel.active ? '' : 'inactive'}">
+            <td th:text="${channel.channelType}">slack</td>
+            <td th:text="${channel.active ? 'active' : 'inactive'}">active</td>
+        </tr>
+        <tr th:if="${channelsByUser.get(u.id).isEmpty()}"><td colspan="2"><em>No channels configured.</em></td></tr>
+        </tbody>
+    </table>
+</div>
+
+</body>
+</html>

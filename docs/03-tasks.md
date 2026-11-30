@@ -636,18 +636,39 @@ consistently after.
 > no `LazyInitializationException`. All 42 tests pass (3 new).
 
 #### T-18 — Admin: users & rules screen (with redaction)
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Read-only view of users, their alert rules, and their
   configured channel types — never the raw `channel_configs.config` secret
   (webhook URL / email address), per `02-plan.md` §8.
 - **Acceptance criteria:**
-  - [ ] Screen shows users, rule summaries, and `channel_type`/`is_active`
+  - [x] Screen shows users, rule summaries, and `channel_type`/`is_active`
         per channel.
-  - [ ] A test confirms the rendered page/response never contains the raw
+  - [x] A test confirms the rendered page/response never contains the raw
         `config` value.
 - **Dependencies:** T-16
 - **Files/modules:** `.../web/AdminController.java`,
   `src/main/resources/templates/admin-users.html`
+
+> **Note — redaction by construction, not by template discipline:**
+> `AdminController.ChannelSummary` is a projection record
+> (`id`, `channelType`, `active`) with no `config` field at all — the
+> model never receives the raw `ChannelConfig` entity for this screen, so
+> it's structurally impossible for the template to leak the secret later
+> by someone adding `${cc.config}`, not just currently absent from it.
+> `AlertRule.filters` is passed through directly (not redacted) since
+> filter values (e.g. `minMagnitude`) aren't secrets, unlike
+> `channel_configs.config`.
+>
+> Verified with `AdminControllerTest`, including the test the acceptance
+> criterion specifically asks for: an admin view rendered with a real
+> secret-looking webhook URL asserts the response does **not** contain
+> that string (or even the `webhookUrl` key name), while still containing
+> the user's email, rule category, and channel type. All 45 tests pass (3
+> new). Then against the real running app + real Postgres: confirmed
+> non-admin gets 403, and grepped the actual rendered admin-users HTML for
+> the real seeded placeholder webhook URL and for `webhookUrl` itself —
+> zero matches for both, while the page correctly showed
+> `demo@sonrisa.local`, the earthquake rule, and `slack`/`active`.
 
 ---
 

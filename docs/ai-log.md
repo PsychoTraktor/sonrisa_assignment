@@ -784,3 +784,35 @@ rendered screen shows both correctly with no `LazyInitializationException`
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-18 — Admin: users & rules screen (with redaction) — M3 complete
+
+**Asked:** Implement T-18: read-only view of users, their rule summaries,
+and channel types/active flags — never the raw `config` secret. A test
+must confirm the rendered response never contains it.
+
+**Proposed:** `AdminController.ChannelSummary` — a projection record
+(`id`, `channelType`, `active`) with no `config` field at all, so the
+model never even receives the raw `ChannelConfig` entity for this screen.
+This makes the redaction structural rather than a matter of template
+discipline: it's not just that `${cc.config}` isn't in the template today,
+it's that there's no `config` to reference even if someone added it
+later. `AlertRule.filters` is passed through directly, since filter
+values aren't secrets — only `channel_configs.config` is.
+
+**Verified:** `AdminControllerTest` includes the exact test the acceptance
+criterion asks for: render with a real secret-looking webhook URL,
+assert it's absent from the response (plus the `webhookUrl` key name
+itself), while the user's email/rule category/channel type are present.
+All 45 tests pass (3 new). Then against the real app + real Postgres:
+non-admin still gets 403, and grepped the actual rendered HTML for the
+real seeded placeholder secret and for `webhookUrl` — zero matches for
+both, with the summary info rendering correctly.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.
+
+This completes **M3 — Admin view** (T-16, T-17, T-18).

@@ -8,6 +8,8 @@ import com.sonrisa.alerts.domain.DeliveryStatus;
 import com.sonrisa.alerts.domain.Event;
 import com.sonrisa.alerts.domain.Notification;
 import com.sonrisa.alerts.domain.User;
+import com.sonrisa.alerts.repository.AlertRuleRepository;
+import com.sonrisa.alerts.repository.ChannelConfigRepository;
 import com.sonrisa.alerts.repository.DeliveryAttemptRepository;
 import com.sonrisa.alerts.repository.EventRepository;
 import com.sonrisa.alerts.repository.NotificationRepository;
@@ -19,6 +21,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -59,6 +62,12 @@ class AdminControllerTest {
 
     @MockBean
     DeliveryAttemptRepository deliveryAttemptRepository;
+
+    @MockBean
+    AlertRuleRepository alertRuleRepository;
+
+    @MockBean
+    ChannelConfigRepository channelConfigRepository;
 
     private HttpHeaders basicAuth(String email) {
         String credentials = email + ":" + SecurityConfig.STATIC_PASSWORD;
@@ -140,5 +149,48 @@ class AdminControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("slack")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("email")))
                 .andExpect(model().attribute("attempts", List.of(failedAttempt, succeededAttempt)));
+    }
+
+    @Test
+    void unauthenticatedAccessToUsersIsRejected() throws Exception {
+        mockMvc.perform(get("/admin/users"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void nonAdminUserGetsNoAccessToUsers() throws Exception {
+        User regularUser = new User("Demo User", "demo@sonrisa.local", false);
+        given(userRepository.findByEmail("demo@sonrisa.local")).willReturn(Optional.of(regularUser));
+
+        mockMvc.perform(get("/admin/users").headers(basicAuth("demo@sonrisa.local")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminSeesUsersRuleSummariesAndChannelTypesButNeverTheRawSecret() throws Exception {
+        User admin = new User("Demo Admin", "admin@sonrisa.local", true);
+        given(userRepository.findByEmail("admin@sonrisa.local")).willReturn(Optional.of(admin));
+
+        User owner = new User("Demo User", "demo@sonrisa.local", false);
+        ReflectionTestUtils.setField(owner, "id", 1L);
+        AlertRule rule = new AlertRule(owner, "earthquake", Map.of("minMagnitude", 1.0));
+        String secretWebhookUrl = "https://hooks.slack.com/services/TOP/SECRET/VALUE";
+        ChannelConfig slackConfig = new ChannelConfig(owner, "slack", Map.of("webhookUrl", secretWebhookUrl));
+
+        given(userRepository.findAll()).willReturn(List.of(owner));
+        given(alertRuleRepository.findByUser(owner)).willReturn(List.of(rule));
+        given(channelConfigRepository.findByUser(owner)).willReturn(List.of(slackConfig));
+
+        mockMvc.perform(get("/admin/users").headers(basicAuth("admin@sonrisa.local")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin-users"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("demo@sonrisa.local")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("earthquake")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("slack")))
+                // the actual acceptance criterion: the raw secret must never appear
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(secretWebhookUrl))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("webhookUrl"))));
     }
 }
