@@ -247,17 +247,28 @@ consistently after.
 > errors.
 
 #### T-08 — `NotificationSender` interface + Slack implementation
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** `NotificationSender` interface (`type()`, `send()`) and
   `SlackNotificationSender`, posting a formatted message to a configured
   incoming webhook via `RestClient`.
 - **Acceptance criteria:**
-  - [ ] Unit test against a plain embedded HTTP server verifies the posted
-        payload shape.
-  - [ ] A non-2xx response from the stub server yields `DeliveryResult(success=false, ...)`
+  - [x] Unit test against a plain embedded HTTP server verifies the posted
+        payload shape. *(JDK `com.sun.net.httpserver.HttpServer`, per
+        ADR-5 — no WireMock, and no `MockRestServiceServer` either, since
+        this task explicitly calls for the literal embedded-server
+        approach)*
+  - [x] A non-2xx response from the stub server yields `DeliveryResult(success=false, ...)`
         with the error captured, not an uncaught exception.
 - **Dependencies:** T-03
 - **Files/modules:** `.../delivery/NotificationSender.java`,
+  `.../delivery/NotificationPayload.java`, `.../delivery/DeliveryResult.java`,
+  `.../delivery/SlackNotificationSender.java`
+
+> **Note:** A compile error during the first pass caught a real naming
+> mistake: `DeliveryResult(boolean success, String error)` is a record, and
+> a static factory named `success()` collides with the record's own
+> auto-generated `success()` accessor (same name, different return type) —
+> the compiler rejected it outright. Renamed the factory to `ok()`.
   `.../delivery/SlackNotificationSender.java`
 
 #### T-09 — Dispatcher

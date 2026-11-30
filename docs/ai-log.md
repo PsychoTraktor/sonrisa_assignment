@@ -371,3 +371,37 @@ made to keep a plan promise, not to improvise around a blocker, so
 implemented directly and flagged it.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-08 — `NotificationSender` interface + Slack implementation
+
+**Asked:** Implement T-08: `NotificationSender` interface + `SlackNotificationSender`
+posting to a configured incoming webhook. Acceptance criteria explicitly
+call for a test against "a plain embedded HTTP server" — not just "mockable,"
+which T-05's `MockRestServiceServer` approach would have been a loose fit
+for here, so used the JDK's own `com.sun.net.httpserver.HttpServer`
+directly instead, matching ADR-5's literal wording.
+
+**Proposed:** `NotificationPayload`/`DeliveryResult` records matching the
+plan's shape exactly; `NotificationSender` interface; `SlackNotificationSender`
+(Spring `RestClient`, no base URL since webhook URLs are absolute) builds a
+`{"text": ...}` body and catches `RestClientException` broadly (covers both
+non-2xx responses and connection-level failures) to always return a
+`DeliveryResult`, never throw. Three tests against the embedded server:
+successful post + payload shape, 500 response → failure result, and a
+missing `webhookUrl` → failure result without attempting a network call.
+
+**Problem hit:** First compile failed: a static factory method
+`DeliveryResult.success()` collided with the record's own auto-generated
+`success()` accessor (same name, different return type) — the Java
+compiler rejected the record outright, not a runtime bug. Renamed the
+factory to `ok()`.
+
+**Verified:** All 11 tests pass (3 new). Also did the usual boot check
+against real Postgres to confirm the new `@Component` wires cleanly into
+the full context — clean start, no errors.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None beyond the compile-error fix above.
