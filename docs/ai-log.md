@@ -405,3 +405,38 @@ the full context — clean start, no errors.
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None beyond the compile-error fix above.
+
+---
+
+## 2026-11-30 — Task: T-09 — Dispatcher
+
+**Asked:** Implement T-09: `Dispatcher` resolves a pending `Notification`'s
+user's channel config(s), calls the matching `NotificationSender`, records
+a `DeliveryAttempt`, and updates `Notification.status`. The plan's testing
+strategy (§9) calls this out as a Testcontainers-backed integration test.
+
+**Problem hit:** `Dispatcher`, like `Matcher`, isn't wired to any scheduler
+— that's T-10's job. Without that wiring there's no way to exercise it
+against real Postgres on its own, so (now that auto mode was off) stopped
+and asked rather than deciding alone.
+
+**Decided:** Two questions, both answered with the recommended option:
+(1) mocked unit test + real-Postgres boot check now, deferring the actual
+persisted round-trip proof to T-10 (which exercises `Dispatcher` for real
+anyway, very soon) rather than pulling T-10's wiring forward prematurely;
+(2) `Dispatcher` loops over **all** of a user's active channel configs,
+not just one — the natural implementation, and incidentally already T-12's
+eventual multi-channel behavior for free (no observable change today,
+since Option A still seeds exactly one config per user).
+
+**Proposed:** `Dispatcher` + `ChannelConfigRepository.findByUserAndActiveTrue`.
+`DispatcherTest` (mocked repositories, a tiny inline `NotificationSender`
+stub) covers both required scenarios plus two extras: zero active channel
+configs (→ `FAILED`, nothing saved) and an unregistered channel type (→
+skipped, other channels still dispatch) — same isolation guarantee already
+tested for `EventPoller` in T-06.
+
+**Verified:** All 15 tests pass (4 new). Real-Postgres boot check confirms
+the new query method resolves and `Dispatcher` wires cleanly.
+
+**Changed/rejected:** None.

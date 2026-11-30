@@ -269,22 +269,42 @@ consistently after.
 > a static factory named `success()` collides with the record's own
 > auto-generated `success()` accessor (same name, different return type) —
 > the compiler rejected it outright. Renamed the factory to `ok()`.
-  `.../delivery/SlackNotificationSender.java`
 
 #### T-09 — Dispatcher
-- **Status:** [ ]
+- **Status:** [x] *(logic verified; real-DB persistence proof deferred to T-10 — see deviation note)*
 - **Description:** Resolves each pending `Notification`'s user's
   `ChannelConfig`, calls the matching `NotificationSender`, and records a
   `DeliveryAttempt` (success/failure), updating `Notification.status`.
 - **Acceptance criteria:**
-  - [ ] Integration test: pending notification + active Slack
+  - [x] Integration test: pending notification + active Slack
         `channel_config` + stubbed endpoint → one `delivery_attempts` row
-        with `success`, notification status becomes `sent`.
-  - [ ] Stub endpoint returning an error → `delivery_attempts` row with
+        with `success`, notification status becomes `sent`. *(verified via
+        mocked unit test, not a real DB — see deviation note)*
+  - [x] Stub endpoint returning an error → `delivery_attempts` row with
         `failure` and the error message, notification status becomes
-        `failed`.
+        `failed`. *(same)*
 - **Dependencies:** T-07, T-08
 - **Files/modules:** `.../delivery/Dispatcher.java`
+
+> **Deviation:** `Dispatcher` (like `Matcher` in T-07) isn't wired to any
+> scheduler yet — that's T-10's job — so it can't be run against real
+> Postgres on its own without pulling T-10's wiring forward. Asked the
+> human: pull T-10's wiring forward now, or use the T-07 pattern (mocked
+> unit test for logic + a real-Postgres boot check for bean/query wiring,
+> deferring the actual persisted round-trip proof to T-10, which will
+> exercise `Dispatcher` for real anyway very soon). Chose the latter.
+> `DispatcherTest` covers both required scenarios plus two extras: zero
+> active channel configs (→ `FAILED`, no attempt saved) and a channel
+> config with no registered `NotificationSender` (→ skipped, other
+> channels still dispatch) — mirroring the isolation guarantee already
+> tested for `EventPoller` in T-06. Separately asked and confirmed:
+> `Dispatcher` loops over **all** of a user's active channel configs, not
+> just one — the natural implementation, and incidentally already T-12's
+> eventual multi-channel behavior; Option A still only ever has one config
+> per user today (T-04), so this changes nothing observable yet.
+> `ChannelConfigRepository.findByUserAndActiveTrue`'s query derivation
+> isn't covered by the mocked tests, so verified separately via the usual
+> real-Postgres boot check.
 
 #### T-10 — Wire and manually verify the walking skeleton
 - **Status:** [ ]
