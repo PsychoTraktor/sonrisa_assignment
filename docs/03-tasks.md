@@ -80,14 +80,53 @@ consistently after.
 - **Files/modules:** `src/main/resources/db/migration/V1__init.sql`
 
 #### T-03 — JPA entities and repositories
-- **Status:** [ ]
+- **Status:** [ ] *(partial — see deviation note)*
 - **Description:** Entity classes and Spring Data repositories for the 6
   tables, matching the T-02 schema.
 - **Acceptance criteria:**
-  - [ ] Each entity maps to its table with correct column types (JSON
-        columns for `filters`/`config`/`payload`).
+  - [x] Each entity maps to its table with correct column types (JSON
+        columns for `filters`/`config`/`payload`). *(verified via
+        `ddl-auto=validate` against real Postgres — see deviation note)*
   - [ ] A repository save+find round-trip test passes against a real
-        Postgres (Testcontainers).
+        Postgres (Testcontainers). **Deferred — see deviation note.**
+
+> **Deviation:** The Docker Desktop/Testcontainers blocker (T-01, confirmed
+> again in T-02) is still unresolved, and unlike T-02 this criterion has no
+> "or manual" alternative — it specifically asks for an automated repository
+> test. Asked the human how to proceed (fix Docker Desktop now / repoint the
+> `test` profile at the docker-compose Postgres instead of Testcontainers,
+> accepting that every future integration test would then need
+> `docker compose up` running first / implement entities only and defer the
+> test). Chose the third option, since repointing `test` at a manually
+> managed Postgres is a structural change affecting every later task's
+> tests (T-06, T-09, T-11, T-12, T-15, T-19...), not just this one.
+>
+> Implemented all 6 entities (`User`, `AlertRule`, `ChannelConfig`, `Event`,
+> `Notification`, `DeliveryAttempt`) and their repositories. Column-level
+> mapping correctness was checked the best way available without
+> Testcontainers: switched `spring.jpa.hibernate.ddl-auto` from `none` to
+> `validate` (schema stays Flyway-owned; Hibernate now checks the mapping
+> matches it) and booted the app against real Postgres via
+> `docker compose up` — validation passed with no errors. This confirms
+> structural correctness (columns/types/nullability) but **not** save/find
+> *behavior* (JSON round-tripping, converters, relationship loading) —
+> that's what the deferred test would catch and is an explicit open item,
+> to land once Testcontainers or compose-based integration testing is
+> sorted out (tracked as part of T-03 remaining, and relevant again at
+> T-06/T-09).
+>
+> Two real mapping bugs were caught and fixed in self-review before this
+> was even attempted: (1) `createdAt`-style columns rely on the DB's
+> `DEFAULT now()`, but Hibernate sends an explicit `NULL` for an unset field
+> on insert, which bypasses the default and violates `NOT NULL` — fixed by
+> using Hibernate's `@CreationTimestamp` instead of relying on the DB
+> default. (2) `@Enumerated(EnumType.STRING)` alongside an auto-applied
+> `@Converter` for the same enum is contradictory per the JPA spec —
+> `@Enumerated` silently wins and the converter is skipped, which would have
+> stored uppercase enum names against T-02's lowercase `CHECK` constraints.
+> Removed `@Enumerated`; `NotificationStatusConverter` /
+> `DeliveryStatusConverter` (both `@Converter(autoApply = true)`) now own
+> the uppercase-Java/lowercase-DB mapping.
 - **Dependencies:** T-02
 - **Files/modules:** `.../domain/*.java`, `.../repository/*.java`
 
