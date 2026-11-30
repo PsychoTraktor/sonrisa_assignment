@@ -143,6 +143,40 @@ class DispatcherTest {
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
     }
 
+    @Test
+    void twoActiveChannelsEachProduceAnIndependentDeliveryAttemptAndOneFailingDoesNotStopTheOther() {
+        User user = user();
+        Notification notification = notification(user);
+        ChannelConfig slackConfig = slackConfig(user);
+        ChannelConfig emailConfig = new ChannelConfig(user, "email", Map.of("address", "demo@sonrisa.local"));
+
+        NotificationSender slackSender = stubSender("slack", DeliveryResult.failure("webhook returned 500"));
+        NotificationSender emailSender = stubSender("email", DeliveryResult.ok());
+        Dispatcher dispatcher = new Dispatcher(channelConfigRepository, notificationRepository,
+                deliveryAttemptRepository, List.of(slackSender, emailSender));
+
+        given(channelConfigRepository.findByUserAndActiveTrue(user)).willReturn(List.of(slackConfig, emailConfig));
+
+        dispatcher.dispatch(notification);
+
+        ArgumentCaptor<DeliveryAttempt> attemptCaptor = ArgumentCaptor.forClass(DeliveryAttempt.class);
+        verify(deliveryAttemptRepository, org.mockito.Mockito.times(2)).save(attemptCaptor.capture());
+
+        List<DeliveryAttempt> attempts = attemptCaptor.getAllValues();
+        DeliveryAttempt slackAttempt = attempts.stream()
+                .filter(a -> a.getChannelConfig() == slackConfig).findFirst().orElseThrow();
+        DeliveryAttempt emailAttempt = attempts.stream()
+                .filter(a -> a.getChannelConfig() == emailConfig).findFirst().orElseThrow();
+
+        assertThat(slackAttempt.getStatus()).isEqualTo(DeliveryStatus.FAILURE);
+        assertThat(slackAttempt.getErrorMessage()).isEqualTo("webhook returned 500");
+        assertThat(emailAttempt.getStatus()).isEqualTo(DeliveryStatus.SUCCESS);
+        assertThat(emailAttempt.getErrorMessage()).isNull();
+
+        // One channel failing doesn't stop the notification from being SENT overall, since the other succeeded.
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
+    }
+
     private NotificationSender stubSender(String type, DeliveryResult result) {
         return new NotificationSender() {
             @Override

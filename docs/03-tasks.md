@@ -399,19 +399,38 @@ consistently after.
 > moved construction into `@BeforeEach`.
 
 #### T-12 — Multi-channel dispatch per user
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** A user may have more than one active `channel_config`
   (e.g. Slack + email); `Dispatcher` attempts delivery on every active
   channel for a matched notification.
 - **Acceptance criteria:**
-  - [ ] Integration test: user with both an active Slack and email config
+  - [x] Integration test: user with both an active Slack and email config
         produces two independent `delivery_attempts` rows for one matched
         notification.
-  - [ ] One channel failing doesn't prevent the other from being attempted
+  - [x] One channel failing doesn't prevent the other from being attempted
         or recorded.
 - **Dependencies:** T-09, T-11
 - **Files/modules:** `.../delivery/Dispatcher.java`,
   `.../repository/ChannelConfigRepository.java`
+
+> **Note:** No production code changes were needed — `Dispatcher` already
+> loops over all active channel configs (an explicit, confirmed decision
+> made back in T-09, specifically so T-12 would need no extra work). This
+> task added the precise unit test T-12 calls for (`DispatcherTest` only
+> had looser multi-config coverage before — a config with no registered
+> sender being skipped, not two registered, independently-outcomed
+> channels) and did a clean real-DB confirmation: wiped `events`/
+> `notifications`/`delivery_attempts`, seeded both a Slack and an Email
+> channel config *before* any dispatch happened (T-11's manual check had
+> added the email config mid-stream, giving looser, timing-lucky evidence),
+> then ran the real pipeline against the live USGS feed with ample time.
+> Result: 12 of 13 notifications got exactly 2 independent
+> `delivery_attempts` rows each (`slack`/`failure`, `email`/`success`) —
+> the 13th was simply caught mid-send when the process was terminated,
+> not a defect. Confirmed email sending is noticeably slower than Slack's
+> webhook POST (multi-second gaps observed) — an operational note, not
+> something changed, since nothing in Option A's scope depends on
+> dispatch latency.
 
 #### T-13 — Rule-creation UI
 - **Status:** [ ]

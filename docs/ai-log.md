@@ -546,3 +546,42 @@ directly.
 **Changed/rejected:** `Dispatcher` required zero changes, as the
 criterion specifically checks for — confirmed by inspection and by the
 real dispatch succeeding without touching `Dispatcher.java`.
+
+---
+
+## 2026-11-30 — Task: T-12 — Multi-channel dispatch per user
+
+**Asked:** Implement T-12: a user with multiple active channel configs
+gets delivery attempted on all of them, independently. Noted upfront that
+`Dispatcher` already does this (decided during T-09, specifically so this
+would need no extra work) — so this task was really "prove it precisely,"
+not "build it."
+
+**Proposed:** Added `DispatcherTest.twoActiveChannelsEachProduceAnIndependentDeliveryAttemptAndOneFailingDoesNotStopTheOther`
+— two registered senders (Slack fails, email succeeds), asserts exactly 2
+`delivery_attempts` saves with the right per-channel status/error, and
+`Notification` ending `SENT` overall. The existing "skipped" multi-config
+test wasn't a close enough match (one of its two configs had no sender at
+all).
+
+**Verified (and a real wrinkle found along the way):** Did a clean
+real-DB run — wiped `events`/`notifications`/`delivery_attempts`, seeded
+both channel configs *before* any dispatch (T-11's check had added email
+mid-stream, which was good enough for T-11 but too timing-dependent for a
+precise T-12 proof), then ran the live pipeline. First attempt showed an
+odd result: only 1 of 3 notifications got both channels attempted, with
+one notification's email attempt happening ~10s after its Slack attempt.
+Added a temporary debug log line rather than guessing, which showed
+`Dispatcher` *did* correctly find both configs every time — the real
+cause was that email sending is measurably slower than Slack's webhook
+POST, and my test window was too short, killing the process mid-send.
+Reran with a much longer window (75s): 12 of 13 notifications got exactly
+2 independent, correctly-outcomed attempts; the 13th was simply cut off by
+the same timing issue, not a `Dispatcher` defect. Removed the debug line
+before finalizing. All 22 tests pass (1 new; no production code changed).
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None in production code. Learned that email
+delivery latency is real and worth remembering for any future task that
+assumes near-instant dispatch (none currently do).
