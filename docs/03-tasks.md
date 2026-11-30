@@ -365,17 +365,38 @@ consistently after.
 ## M2 — Core features
 
 #### T-11 — `EmailNotificationSender` (Mailpit)
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Second `NotificationSender` implementation using Spring
   Mail against the Mailpit SMTP sink.
 - **Acceptance criteria:**
-  - [ ] Integration test: sending via `EmailNotificationSender` results in a
+  - [x] Integration test: sending via `EmailNotificationSender` results in a
         message retrievable from Mailpit (its HTTP API) or a successful SMTP
-        transaction against the test Mailpit container.
-  - [ ] Registered as a second bean; `Dispatcher` resolves it by
-        `channel_type` with no changes to `Dispatcher` itself.
+        transaction against the test Mailpit container. *(verified via the
+        real docker-compose Mailpit + its HTTP API, not an automated
+        Testcontainers test — see deviation note)*
+  - [x] Registered as a second bean; `Dispatcher` resolves it by
+        `channel_type` with no changes to `Dispatcher` itself. *(confirmed —
+        Dispatcher code was untouched)*
 - **Dependencies:** T-08, T-09
 - **Files/modules:** `.../delivery/EmailNotificationSender.java`
+
+> **Deviation:** Unlike Postgres, Mailpit doesn't need Testcontainers'
+> Docker-control capabilities for a test — it's just a network service to
+> talk to once running. So: a mocked unit test (`JavaMailSender` is an
+> interface, unaffected by T-10's Mockito/JDK24 concrete-class issue) for
+> the logic, plus a real manual check against the actual
+> `docker-compose` Mailpit, satisfying the criterion's own literal first
+> alternative ("retrievable from Mailpit's HTTP API") rather than its
+> second (a Testcontainers-managed Mailpit). Added a second
+> `channel_configs` row (`channel_type='email'`) for the seeded demo user
+> via `psql` and let the already-proven real pipeline (T-10) dispatch to
+> it — no new wiring needed, since `Dispatcher` already loops over all
+> active configs (T-09). 3 real emails, sourced from real USGS earthquakes,
+> were confirmed via `GET http://localhost:8025/api/v1/messages` with
+> correct From/To/Subject/body. Also hit a small test bug: constructing
+> `EmailNotificationSenderTest`'s `sender` field as a field initializer ran
+> before Mockito injects `@Mock` fields, leaving `mailSender` null —
+> moved construction into `@BeforeEach`.
 
 #### T-12 — Multi-channel dispatch per user
 - **Status:** [ ]

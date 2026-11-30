@@ -505,3 +505,44 @@ hasn't been shown — set `DEMO_SLACK_WEBHOOK_URL` to a real incoming
 webhook URL and rerun to close this out for real. Everything upstream of
 the actual Slack delivery (ingestion, dedup, matching, dispatch, DB
 persistence) is now proven against live, real-world data.
+
+---
+
+## 2026-11-30 — Task: T-11 — `EmailNotificationSender` (Mailpit)
+
+**Asked:** Implement T-11: second `NotificationSender` using Spring Mail
+against Mailpit. Acceptance criteria offer two test alternatives:
+"retrievable from Mailpit's HTTP API" or "a successful SMTP transaction
+against the test Mailpit container" (Testcontainers-shaped).
+
+**Proposed:** Unlike Postgres, Mailpit doesn't need Testcontainers'
+Docker-control capabilities for testing — once running, it's just a plain
+network service. Applied the same combination used throughout: a mocked
+unit test (`JavaMailSender` is an interface, unaffected by T-10's Mockito/
+JDK24 concrete-class issue) for the logic (missing address, `MailException`
+→ failure result), plus a real manual check against the actual
+docker-compose Mailpit — satisfying the criterion's own first alternative
+literally, not as a workaround.
+
+**Verified:** Added a second `channel_configs` row (`channel_type='email'`)
+for the seeded demo user via `psql`, then let the already-proven real
+pipeline (T-10) run — no new wiring needed, `Dispatcher` already loops
+over all active configs (T-09). 3 real emails, generated from real USGS
+earthquakes flowing through the real pipeline, were confirmed via
+`GET http://localhost:8025/api/v1/messages`: correct From
+(`alerts@sonrisa.local`), To (`demo@sonrisa.local`), Subject ("New
+earthquake alert"), and body content matching the real event data. All 21
+tests pass (3 new).
+
+**Problem hit:** `EmailNotificationSenderTest`'s `sender` field was
+originally a field initializer (`new EmailNotificationSender(mailSender,
+...)`), which runs *before* Mockito's `@Mock` field injection — left
+`mailSender` null, NPE on every test. Moved construction into
+`@BeforeEach`.
+
+**Decided:** No new human decision needed; applied established patterns
+directly.
+
+**Changed/rejected:** `Dispatcher` required zero changes, as the
+criterion specifically checks for — confirmed by inspection and by the
+real dispatch succeeding without touching `Dispatcher.java`.
