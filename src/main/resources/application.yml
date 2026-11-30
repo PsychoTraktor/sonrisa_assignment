@@ -22,6 +22,9 @@ spring:
     host: localhost
     port: 1025
 
+demo:
+  slack-webhook-url: ${DEMO_SLACK_WEBHOOK_URL:}
+
 ---
 spring:
   config:
@@ -34,6 +37,9 @@ spring:
   mail:
     host: localhost
     port: 1025
+
+demo:
+  slack-webhook-url: ${DEMO_SLACK_WEBHOOK_URL:}
 
 ---
 spring:

@@ -131,16 +131,28 @@ consistently after.
 - **Files/modules:** `.../domain/*.java`, `.../repository/*.java`
 
 #### T-04 — Demo data seed
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** A `local`/`demo`-profile seeder (e.g. `CommandLineRunner`)
   creating one user, one earthquake alert rule (`min_magnitude` filter), and
   one Slack `channel_config`. Stands in for the UI until T-13.
 - **Acceptance criteria:**
-  - [ ] On app start with the seed profile active, the user/rule/channel
-        rows exist in the DB.
-  - [ ] Running the seeder twice doesn't duplicate rows.
+  - [x] On app start with the seed profile active, the user/rule/channel
+        rows exist in the DB. *(verified via `docker compose up` + two app
+        starts, checked with `psql`)*
+  - [x] Running the seeder twice doesn't duplicate rows. *(second start
+        logged "already seeded, skipping"; row counts stayed at 1/1/1)*
 - **Dependencies:** T-03
 - **Files/modules:** `.../seed/DemoDataSeeder.java`
+
+> **Note:** `filters.minMagnitude` is seeded low (`1.0`) on purpose, matching
+> T-10's acceptance criterion ("use a low min_magnitude threshold... to not
+> depend on a real earthquake occurring during the demo"). The Slack
+> `channel_config` seeds a placeholder webhook URL unless `DEMO_SLACK_WEBHOOK_URL`
+> is set in the environment — no real secret is ever hardcoded or committed.
+> As a side effect, this also exercised T-03's deferred JSON round-trip
+> behavior for real (`filters`/`config` came back from Postgres correctly
+> shaped via `psql`), though it's not a substitute for that task's own
+> deferred automated test.
 
 #### T-05 — USGS `EventSource`
 - **Status:** [ ]

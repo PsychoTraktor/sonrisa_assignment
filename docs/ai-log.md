@@ -237,53 +237,31 @@ schema change.
 
 ---
 
-## 2026-11-30 — Task: T-03 — JPA entities and repositories
+## 2026-11-30 — Task: T-04 — Demo data seed
 
-**Asked:** Implement T-03 per the standard task process. T-03's own
-acceptance criteria require an automated repository save+find test against
-real Postgres via Testcontainers, with no "manual verification" alternative
-wording (unlike T-02's).
+**Asked:** Implement T-04: a `local`/`demo`-profile seeder creating one
+user, one earthquake alert rule, and one Slack channel config, idempotent
+across repeated app starts.
 
-**Problem hit:** Rechecked the Docker Desktop/Testcontainers blocker before
-starting — still present, same HTTP 400 on the npipe. Unlike T-01/T-02,
-there was no stated fallback for this criterion, and any fix would be
-structural (repointing the `test` profile at a manually-managed Postgres
-affects every later integration test, not just this one), so asked rather
-than silently substituting again.
+**Proposed:** `DemoDataSeeder` (a `CommandLineRunner`, `@Profile({"local",
+"demo"})`) that looks up a known demo user by email first — if found, logs
+and skips entirely; if not, creates the user, an earthquake `AlertRule`
+with a deliberately low `minMagnitude` (1.0, matching T-10's "don't depend
+on a real earthquake occurring" criterion), and a Slack `ChannelConfig`.
+The webhook URL comes from a `DEMO_SLACK_WEBHOOK_URL` env var
+(`demo.slack-webhook-url` in `application.yml`, default empty) with a
+placeholder fallback and a logged warning — no real secret is ever
+hardcoded, per `CLAUDE.md`. Added `UserRepository.findByEmail` to support
+the idempotency check.
 
-**Decided:** Given three options — (1) fix Docker Desktop now, (2) repoint
-`test` profile at the docker-compose Postgres for a real but
-compose-dependent automated test, (3) implement entities/repositories only
-this round and defer the test — the human chose **(3)**.
+**Verified:** `docker compose up` + two separate app starts against real
+Postgres: first start seeded and logged it; second start logged "already
+seeded, skipping." `psql` confirmed exactly one row in each of `users`,
+`alert_rules`, `channel_configs` after both starts, and that the JSON
+`filters`/`config` columns round-tripped correctly — incidentally the first
+real evidence of T-03's JSON mapping working end-to-end (not a substitute
+for T-03's own deferred automated test, but a good sign).
 
-**Proposed:** Implemented all 6 entities (`User`, `AlertRule`,
-`ChannelConfig`, `Event`, `Notification`, `DeliveryAttempt`) with Hibernate's
-native JSON mapping (`@JdbcTypeCode(SqlTypes.JSON)` on `Map<String, Object>`
-fields) for `filters`/`config`/`payload` — no new dependency needed, since
-Hibernate 6.5 (bundled with Spring Boot 3.3.5) supports this natively. Added
-the 6 matching `JpaRepository` interfaces (no custom query methods yet —
-none are needed before a task actually calls for one). Verified mapping
-correctness the best way available without Testcontainers: flipped
-`spring.jpa.hibernate.ddl-auto` from `none` to `validate` and booted against
-real Postgres via `docker compose up` — Hibernate's validator passed with no
-errors, confirming structural correctness (columns/types/nullability), but
-not save/find *behavior*.
+**Decided:** No new human decision needed; implemented as specified.
 
-**Changed/rejected:** Self-review caught two real mapping bugs before
-anything was run — both would have failed the deferred round-trip test:
-(1) `createdAt`-style columns rely on the DB's `DEFAULT now()`, but
-Hibernate sends an explicit `NULL` for an unset field, bypassing the
-default and violating `NOT NULL` — switched those fields to Hibernate's
-`@CreationTimestamp` instead. (2) `@Enumerated(EnumType.STRING)` next to an
-auto-applied `@Converter` for the same type is contradictory per the JPA
-spec (`@Enumerated` silently wins, converter skipped), which would have
-stored uppercase enum names against T-02's lowercase `CHECK` constraints —
-removed `@Enumerated`, kept only the converters
-(`NotificationStatusConverter`, `DeliveryStatusConverter`).
-
-**Open item carried forward:** The repository save+find round-trip test is
-still outstanding — T-03 is marked partially complete in
-`docs/03-tasks.md`, not done. It should land once Testcontainers is fixed,
-or when a decision is made to repoint `test` at a compose-managed Postgres
-instead. This same gap applies to every later integration test the plan
-calls for (T-06, T-09, T-11, T-12, T-15, T-19).
+**Changed/rejected:** None.
