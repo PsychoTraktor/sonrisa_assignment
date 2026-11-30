@@ -200,3 +200,37 @@ risk of hitting the same blocker**, flagged explicitly in `docs/03-tasks.md`
 and here so it isn't a surprise later; resolving the local Docker Desktop
 configuration (e.g. exposing the daemon on `tcp://localhost:2375`) is a
 prerequisite for T-03 onward's integration tests to run as planned.
+
+---
+
+## 2026-11-30 — Task: T-02 — Core schema via Flyway
+
+**Asked:** Implement T-02 per the standard task process (restate, implement
+with tests, run tests/linter, self-review, tick checkbox, log, commit as
+"T-02: <title>"; stop rather than improvise if something's bigger than
+expected or the plan looks wrong).
+
+**Proposed:** `V1__init.sql` creating the 6 tables from `02-plan.md` §3,
+with the `events(source, external_id)` unique constraint for dedup, FK
+indexes, and `CHECK` constraints on the two internal status columns
+(`notifications.status`, `delivery_attempts.status`).
+
+**Problem hit:** Tried proving it via a standalone Testcontainers test
+first (no Spring context, just Flyway + JDBC) — hit the identical Docker
+Desktop npipe blocker from T-01's log entry, confirming it's environmental
+and not specific to the Spring-context approach. Fell back to the task's
+own explicitly-allowed alternative: manual verification via `docker compose
+up` + `mvn spring-boot:run` + direct `psql` checks.
+
+**Decided:** No new human decision needed here — T-01's existing decision
+(manual verification until the Docker Desktop config is fixed) already
+covered this case, so proceeded on that basis rather than re-asking.
+
+**Changed/rejected:** Self-review caught a real defect before commit: the
+first draft had `CHECK (channel_type IN ('email','slack'))` on
+`channel_configs`, which would force a migration every time a new channel
+is added — directly contradicting the plan's §4 extensibility claim ("no
+schema migration" for a new channel). Removed the CHECK in favor of an
+open-ended `VARCHAR`, validated at the application layer instead; verified
+via `psql` that an arbitrary `channel_type` value is now accepted with no
+schema change.

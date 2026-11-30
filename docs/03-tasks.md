@@ -47,17 +47,35 @@ consistently after.
 > is resolved.
 
 #### T-02 — Core schema via Flyway
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** First migration creating `users`, `alert_rules`,
   `channel_configs`, `events`, `notifications`, `delivery_attempts` per the
   data model in `02-plan.md` §3, including the unique constraint on
   `events(source, external_id)`.
 - **Acceptance criteria:**
-  - [ ] Migration applies cleanly on a fresh DB (`docker compose up` + app
-        start, or a Flyway test).
-  - [ ] All 6 tables exist with the fields listed in the plan.
-  - [ ] Inserting two events with the same `(source, external_id)` violates
+  - [x] Migration applies cleanly on a fresh DB (`docker compose up` + app
+        start, or a Flyway test). *(verified via `docker compose up` + app
+        start — see deviation note)*
+  - [x] All 6 tables exist with the fields listed in the plan.
+  - [x] Inserting two events with the same `(source, external_id)` violates
         the unique constraint.
+
+> **Deviation:** Tried the "Flyway test" alternative first — a standalone
+> Testcontainers-backed test (no Spring context) that runs the real
+> migration and asserts via JDBC. It hit the exact same Docker
+> Desktop/Testcontainers npipe blocker flagged in T-01, confirming the issue
+> is environmental, not test-specific. Fell back to the other
+> explicitly-allowed option: manual verification via `docker compose up` +
+> `mvn spring-boot:run`, plus direct `psql` checks (all 6 tables present;
+> duplicate `(source, external_id)` insert rejected with
+> `unique_violation`). Also caught and fixed in self-review: the first draft
+> had `CHECK (channel_type IN ('email','slack'))` on `channel_configs`,
+> which would force a migration every time a new channel is added —
+> directly contradicting §4's "no schema migration" extensibility claim.
+> Removed the CHECK; `channel_type` is now open-ended `VARCHAR`, validated
+> at the application layer instead (per `02-plan.md` §8). Confirmed via
+> `psql` that an arbitrary `channel_type` value is accepted with no schema
+> change.
 - **Dependencies:** T-01
 - **Files/modules:** `src/main/resources/db/migration/V1__init.sql`
 
