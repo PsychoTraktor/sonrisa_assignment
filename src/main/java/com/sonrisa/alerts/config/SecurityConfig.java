@@ -13,8 +13,8 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Minimal auth stand-in per 02-plan.md §8: a small seeded set of users,
  * one static shared credential (not a real per-user password flow),
- * gating the rule-creation screen to a user's own data. is_admin is
- * reserved for M3's admin screens - not used here.
+ * gating the rule-creation screen to a user's own data. is_admin gates
+ * /admin/** for M3's admin screens (T-16+).
  */
 @Configuration
 @EnableWebSecurity
@@ -32,6 +32,7 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/health").permitAll()
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults())
                 // Plain HTML forms with no CSRF token wired in yet - an accepted

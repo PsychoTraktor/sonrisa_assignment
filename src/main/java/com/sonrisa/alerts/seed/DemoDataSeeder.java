@@ -19,7 +19,10 @@ import java.util.Map;
 /**
  * Stands in for the rule-creation UI (T-13) and auth stand-in (T-14): seeds one
  * user, one earthquake alert rule, and one Slack channel config so the walking
- * skeleton (T-05-T-10) has something to match and dispatch against.
+ * skeleton (T-05-T-10) has something to match and dispatch against. Also seeds
+ * one admin user (T-16) so the admin screens are actually reachable without
+ * manual DB surgery - otherwise is_admin=true would need external intervention
+ * to ever be true for anyone.
  */
 @Component
 @Profile({"local", "demo"})
@@ -28,6 +31,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
 
     private static final String DEMO_USER_EMAIL = "demo@sonrisa.local";
+    private static final String ADMIN_USER_EMAIL = "admin@sonrisa.local";
     private static final String PLACEHOLDER_WEBHOOK_URL = "https://hooks.slack.com/services/REPLACE/ME/NOW";
 
     private final UserRepository userRepository;
@@ -47,6 +51,11 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        seedDemoUser();
+        seedAdminUser();
+    }
+
+    private void seedDemoUser() {
         if (userRepository.findByEmail(DEMO_USER_EMAIL).isPresent()) {
             log.info("Demo data already seeded ({}), skipping.", DEMO_USER_EMAIL);
             return;
@@ -69,5 +78,15 @@ public class DemoDataSeeder implements CommandLineRunner {
         channelConfigRepository.save(new ChannelConfig(user, "slack", config));
 
         log.info("Seeded demo user {}, one earthquake alert rule, and one Slack channel config.", DEMO_USER_EMAIL);
+    }
+
+    private void seedAdminUser() {
+        if (userRepository.findByEmail(ADMIN_USER_EMAIL).isPresent()) {
+            log.info("Admin user already seeded ({}), skipping.", ADMIN_USER_EMAIL);
+            return;
+        }
+
+        userRepository.save(new User("Demo Admin", ADMIN_USER_EMAIL, true));
+        log.info("Seeded admin user {}.", ADMIN_USER_EMAIL);
     }
 }

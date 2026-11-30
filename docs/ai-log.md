@@ -718,3 +718,36 @@ against real Postgres since `Dispatcher.java` changed.
 **Decided:** No new human decision needed.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-16 — Admin: events screen
+
+**Asked:** Implement T-16: a read-only admin screen listing recent events
+with notification counts, gated by `is_admin`.
+
+**Problem hit:** No admin user existed. T-04's seeder only ever created
+one regular user, which would have made all of M3 undemoable without
+manual DB surgery. Extended `DemoDataSeeder` with a second, independently
+idempotent block seeding `admin@sonrisa.local`.
+
+**Proposed:** `AdminController` + `admin-events.html`; gating done
+path-based in `SecurityConfig` (`/admin/** -> hasRole("ADMIN")`),
+consistent with the existing `/health` rule rather than introducing
+method-level `@PreAuthorize` for one route. Added
+`EventRepository.findTop50ByOrderByIngestedAtDesc` and
+`NotificationRepository.countByEvent` (N+1 per event, acceptable at
+Option A's scale — 50 rows doesn't justify a dedicated aggregate query).
+Small nav link between `/rules` and `/admin/events`, shown only to
+admins.
+
+**Verified:** `AdminControllerTest` covers all three states —
+unauthenticated (401), non-admin (403), admin (200 with data). All 39
+tests pass (3 new). Then against the real app + real Postgres: same three
+states confirmed via `curl`, ran a real poll cycle (275 events), and
+confirmed the rendered screen's rows/counts match a direct `psql` query
+exactly.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.

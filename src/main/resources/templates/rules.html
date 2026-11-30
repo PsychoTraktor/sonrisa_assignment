@@ -13,9 +13,11 @@
         .inactive { color: #999; }
         input, select { padding: 0.4rem; margin-right: 0.5rem; }
         button { padding: 0.4rem 0.8rem; cursor: pointer; }
+        nav a { margin-right: 1rem; }
     </style>
 </head>
 <body>
+<nav th:if="${user.admin}"><a th:href="@{/rules}">My Alerts</a> | <a th:href="@{/admin/events}">Admin: Events</a></nav>
 <h1>My Alerts</h1>
 <p>Signed in as <strong th:text="${user.email}">user@example.com</strong></p>
 

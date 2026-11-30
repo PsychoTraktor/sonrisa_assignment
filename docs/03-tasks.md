@@ -567,15 +567,39 @@ consistently after.
 ## M3 — Admin view
 
 #### T-16 — Admin: events screen
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Read-only Thymeleaf screen listing recently ingested
   events, gated by `users.is_admin`.
 - **Acceptance criteria:**
-  - [ ] Non-admin user gets no access to the admin screen.
-  - [ ] Admin sees recent events with their matched-notification counts.
+  - [x] Non-admin user gets no access to the admin screen.
+  - [x] Admin sees recent events with their matched-notification counts.
 - **Dependencies:** T-06, T-14
 - **Files/modules:** `.../web/AdminController.java`,
   `src/main/resources/templates/admin-events.html`
+
+> **Note — seeded an admin user:** No `is_admin=true` user existed before
+> this task (T-04 only ever seeded one regular user), which would have
+> made the entire M3 milestone undemoable without manual DB surgery.
+> Extended `DemoDataSeeder` with a second, independently-idempotent block
+> seeding `admin@sonrisa.local` (`is_admin=true`, no rules/channels of
+> their own — not needed for viewing admin screens). Gating is path-based
+> in `SecurityConfig` (`/admin/** -> hasRole("ADMIN")`), consistent with
+> the existing `/health` rule's style, rather than introducing
+> method-level `@PreAuthorize` security for one route. Added
+> `EventRepository.findTop50ByOrderByIngestedAtDesc` and
+> `NotificationRepository.countByEvent` (N+1 per event — acceptable at
+> Option A's row counts; a dedicated aggregate query would be premature
+> for 50 rows). Added a small nav link between `/rules` and
+> `/admin/events`, shown only when `user.admin` is true, for demo
+> usability.
+>
+> Verified with `AdminControllerTest` (`@WebMvcTest` + `@Import(SecurityConfig.class)`,
+> same pattern as `RuleControllerTest`) covering all three states:
+> unauthenticated (401), non-admin (403), admin (200 with real data). All
+> 39 tests pass (3 new). Then against the real running app + real
+> Postgres: confirmed the same three states with `curl`, ran a real poll
+> cycle (275 events), and confirmed the rendered admin screen's event rows
+> and notification counts match a direct `psql` query exactly.
 
 #### T-17 — Admin: delivery outcomes screen
 - **Status:** [ ]
