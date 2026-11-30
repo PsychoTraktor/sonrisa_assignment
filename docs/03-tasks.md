@@ -217,15 +217,34 @@ consistently after.
 > files/modules but a direct, minimal prerequisite for it.
 
 #### T-07 — Matcher
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Given an `Event` and the set of active `AlertRule`s,
   determine matches (category + filter check, e.g. `magnitude >=
   min_magnitude`) and create `Notification` rows with status `pending`.
 - **Acceptance criteria:**
-  - [ ] Unit tests cover: matching rule produces a `Notification`; rule
+  - [x] Unit tests cover: matching rule produces a `Notification`; rule
         below threshold does not; inactive rule is skipped.
 - **Dependencies:** T-03
 - **Files/modules:** `.../matching/Matcher.java`
+
+> **Deviation (beneficial):** Filter evaluation is per-category and the
+> plan explicitly promises "no change to Matcher" when a new source/
+> category is added (02-plan.md §5) — a hardcoded switch on category would
+> have quietly broken that the first time a second category appeared. Used
+> the same registry pattern already established for
+> `NotificationSender`/`EventSource` instead: a `CategoryFilterEvaluator`
+> interface, with `EarthquakeFilterEvaluator` as the one implementation
+> today, injected into `Matcher` as `List<CategoryFilterEvaluator>` and
+> indexed by category. A new category's filter semantics become a new
+> evaluator bean, not a `Matcher` edit. Also kept a defensive
+> `!rule.isActive()` check in `Matcher` itself even though
+> `findByCategoryAndActiveTrue` should already guarantee it at the query
+> level — makes "inactive rule is skipped" directly testable as a `Matcher`
+> behavior rather than only an implicit property of the query name. Added
+> `AlertRuleRepository.findByCategoryAndActiveTrue`; its query derivation
+> isn't covered by the (mocked) unit tests, so verified separately by
+> booting the app against real Postgres — clean start, no derivation
+> errors.
 
 #### T-08 — `NotificationSender` interface + Slack implementation
 - **Status:** [ ]

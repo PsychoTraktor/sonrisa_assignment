@@ -336,3 +336,38 @@ exercises the real constraint against real, uncontrolled data.
 "manual verification when Testcontainers is blocked" pattern directly.
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-07 — Matcher
+
+**Asked:** Implement T-07: `Matcher` evaluates active `AlertRule`s against
+a new `Event` and creates pending `Notification`s. Unit tests for
+match/below-threshold/inactive-skip — pure logic, no DB required by the
+acceptance criteria.
+
+**Proposed:** Before coding, noticed a real tension: the plan promises "no
+change to Matcher" when a new source/category is added (§5), but a naive
+per-category `switch` for filter evaluation would have broken that promise
+the moment a second category existed. Used the same registry pattern
+already established for `NotificationSender`/`EventSource` instead —
+`CategoryFilterEvaluator` (interface) + `EarthquakeFilterEvaluator` (the
+one implementation today), injected into `Matcher` as
+`List<CategoryFilterEvaluator>` indexed by category. Also kept a defensive
+`!rule.isActive()` check inside `Matcher` even though the repository query
+(`findByCategoryAndActiveTrue`, newly added) should already guarantee it —
+makes the "inactive rule is skipped" criterion directly testable as
+`Matcher`'s own behavior. `MatcherTest` (mocked repositories, real
+`EarthquakeFilterEvaluator`) covers all three required scenarios.
+
+**Verified:** All 8 tests pass (3 new). Since the new repository query
+method's derivation isn't exercised by a mocked unit test, also booted the
+app against real Postgres via `docker compose up` to confirm Spring Data
+resolves `findByCategoryAndActiveTrue` and wires `Matcher` cleanly at
+startup - no errors.
+
+**Decided:** No new human decision needed; the registry-pattern choice was
+made to keep a plan promise, not to improvise around a blocker, so
+implemented directly and flagged it.
+
+**Changed/rejected:** None.
