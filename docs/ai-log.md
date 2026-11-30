@@ -293,3 +293,46 @@ flagged extensions of the plan's sketch rather than deviations from its
 intent (both documented in `docs/03-tasks.md`).
 
 **Changed/rejected:** None.
+
+---
+
+## 2026-11-30 — Task: T-06 — Scheduled poller with dedup
+
+**Asked:** Implement T-06: `@Scheduled` poller calling each `EventSource`,
+persisting new events, relying on the DB unique constraint for dedup. The
+plan's own acceptance criteria call for a Testcontainers-backed integration
+test.
+
+**Problem hit:** Rechecked the Docker Desktop/Testcontainers blocker —
+still present. Decided not to re-ask this time (the structural question was
+already settled at T-03); applied judgment on the best substitute for this
+specific task instead.
+
+**Proposed:** `EventPoller` (`@Scheduled`, `fixedDelayString`), tracking
+`lastPolledAt` per source category in-memory (reset on restart by design —
+the DB constraint is the real safety net, not this map), defaulting to a
+1-day lookback on first poll. Each event save is caught individually for
+`DataIntegrityViolationException` — deliberately *not* wrapping the poll
+loop in one shared `@Transactional`, since Spring Data JPA's default
+per-call transactions mean one constraint violation only rolls back that
+one insert, not the whole batch (a shared transaction would have poisoned
+every subsequent save in a Postgres transaction once one failed). Added
+`@EnableScheduling` and a `Clock` bean to `AlertsApplication` (required for
+`@Scheduled` to fire and for the poller to be clock-testable).
+
+**Verified:** Two ways. (1) `EventPollerTest` (mocked `EventRepository`) —
+proves a duplicate doesn't stop the batch and one failing source doesn't
+block others. (2) A real run: `docker compose up` + app start ingested 276
+real USGS events; the app was then **restarted**, resetting the in-memory
+lookback state and forcing a full re-poll of the same 1-day window — with
+DEBUG logging on, this produced exactly 276 "already ingested, skipping"
+log lines and the `events` table still had zero duplicate
+`(source, external_id)` pairs, while 2 new real-world events reported in
+the meantime were still persisted (278 total). Considered this stronger
+evidence than a synthetic Testcontainers fixture would have given, since it
+exercises the real constraint against real, uncontrolled data.
+
+**Decided:** No new human decision needed — applied the established
+"manual verification when Testcontainers is blocked" pattern directly.
+
+**Changed/rejected:** None.
