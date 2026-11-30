@@ -433,20 +433,44 @@ consistently after.
 > dispatch latency.
 
 #### T-13 — Rule-creation UI
-- **Status:** [ ]
+- **Status:** [x]
 - **Description:** Thymeleaf screen for the logged-in user to create/edit/
   delete their `AlertRule`s (category fixed to `earthquake` for now,
   `min_magnitude`/region filters) and manage their `channel_config`s.
 - **Acceptance criteria:**
-  - [ ] A rule created through the UI is persisted and picked up by the
-        next matcher run.
-  - [ ] A channel config (Slack webhook URL or email address) created
+  - [x] A rule created through the UI is persisted and picked up by the
+        next matcher run. *(verified for real: a rule created via a live
+        `POST /rules` matched a real USGS event in the next poll cycle)*
+  - [x] A channel config (Slack webhook URL or email address) created
         through the UI is persisted and usable by the dispatcher.
-  - [ ] Basic server-side validation rejects a malformed filter (e.g.
+  - [x] Basic server-side validation rejects a malformed filter (e.g.
         non-numeric magnitude).
 - **Dependencies:** T-03, T-04
 - **Files/modules:** `.../web/RuleController.java`,
   `src/main/resources/templates/rules.html`
+
+> **Deviation 1 (no `region` filter):** The description mentions
+> `min_magnitude`/region filters, but `EarthquakeFilterEvaluator` (T-07)
+> only ever implemented `minMagnitude` — `region` was never built. Exposing
+> a region field in the UI with no enforcement behind it would be
+> misleading, so the form only offers minimum magnitude, matching what
+> actually works today.
+>
+> **Deviation 2 ("logged-in user" without auth):** T-14 (auth) isn't built
+> yet, and T-13 doesn't depend on it. `RuleController.currentUser()` is an
+> explicit, commented placeholder — "the only user there is" (Option A has
+> exactly one) — not a real session/principal lookup. No ownership check
+> guards the toggle/delete-by-id routes; that's specifically T-14's
+> acceptance criterion, not this one's.
+>
+> Verified with real HTTP requests against the running app and real
+> Postgres (not just `RuleControllerTest`'s `MockMvc` coverage): created a
+> rule and a channel config, confirmed both invalid-magnitude and
+> invalid-channel submissions redirect with a flash error and persist
+> nothing, confirmed toggle/delete work, and — the strongest proof —
+> restarted the poller and confirmed the newly UI-created rule
+> (`minMagnitude: 6.5`) matched a real USGS event and produced a real
+> `Notification` row, exactly as the first acceptance criterion requires.
 
 #### T-14 — Auth stand-in
 - **Status:** [ ]

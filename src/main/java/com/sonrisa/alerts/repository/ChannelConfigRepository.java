@@ -9,4 +9,6 @@ import java.util.List;
 public interface ChannelConfigRepository extends JpaRepository<ChannelConfig, Long> {
 
     List<ChannelConfig> findByUserAndActiveTrue(User user);
+
+    List<ChannelConfig> findByUser(User user);
 }

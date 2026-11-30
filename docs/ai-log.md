@@ -585,3 +585,45 @@ before finalizing. All 22 tests pass (1 new; no production code changed).
 **Changed/rejected:** None in production code. Learned that email
 delivery latency is real and worth remembering for any future task that
 assumes near-instant dispatch (none currently do).
+
+---
+
+## 2026-11-30 — Task: T-13 — Rule-creation UI
+
+**Asked:** Implement T-13: a Thymeleaf screen for the logged-in user to
+manage their `AlertRule`s and `ChannelConfig`s, with server-side
+validation.
+
+**Proposed:** `RuleController` + `rules.html` — create/toggle/delete for
+both rules and channel configs, inline CSS (no static-asset pipeline
+needed for one page). Two things decided without asking, flagged in
+`docs/03-tasks.md`: (1) the UI only exposes `minMagnitude`, not `region` —
+`EarthquakeFilterEvaluator` never implemented region filtering, so showing
+a field with no enforcement behind it would be misleading; (2) "current
+user" is an explicit placeholder (the only seeded user) since T-14 (auth)
+doesn't exist yet and T-13 doesn't depend on it — no ownership checks on
+the toggle/delete routes, since that's specifically T-14's job.
+
+**Verified:** `RuleControllerTest` (`@WebMvcTest` + `MockMvc`, real
+routing/binding/redirect behavior, repositories mocked) covers both valid
+and invalid submissions for rules and channel configs, plus toggle/delete.
+All 31 tests pass (9 new). Then, per the project's UI-testing norm, didn't
+stop at unit tests — exercised the real running app against real Postgres
+with `curl`: created a rule and a channel config, confirmed invalid
+submissions (non-numeric magnitude, malformed Slack URL, email without
+`@`) redirect with a flash error and persist nothing, confirmed
+toggle/delete work. Strongest proof: restarted the poller after creating a
+new rule via the UI and confirmed it matched a real USGS event and
+produced a real `Notification` row — the literal first acceptance
+criterion, proven against live data, not simulated.
+
+**Problem hit (tooling, not product):** An early `curl -L -X POST` test
+seemed to show a 400 error. Traced it to curl re-sending the original POST
+body across the redirect (forcing `-X POST` across `-L` does this) to a
+URL with a `;jsessionid=...` matrix parameter — a test-script artifact,
+not a bug. Confirmed by re-running the same check as a plain POST then a
+separate GET, which worked exactly as designed.
+
+**Decided:** No new human decision needed.
+
+**Changed/rejected:** None.

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>My Alerts</title>
+    <style>
+        body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; color: #222; }
+        h1, h2 { margin-top: 2rem; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
+        form.inline { display: inline; margin-right: 0.25rem; }
+        .error { background: #fee; border: 1px solid #c33; color: #900; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
+        .inactive { color: #999; }
+        input, select { padding: 0.4rem; margin-right: 0.5rem; }
+        button { padding: 0.4rem 0.8rem; cursor: pointer; }
+    </style>
+</head>
+<body>
+<h1>My Alerts</h1>
+<p>Signed in as <strong th:text="${user.email}">user@example.com</strong></p>
+
+<div class="error" th:if="${error}" th:text="${error}">Error message</div>
+
+<h2>Alert Rules</h2>
+<table>
+    <thead>
+    <tr><th>Category</th><th>Min magnitude</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="rule : ${rules}" th:class="${rule.active ? '' : 'inactive'}">
+        <td th:text="${rule.category}">earthquake</td>
+        <td th:text="${rule.filters.get('minMagnitude')}">5.0</td>
+        <td th:text="${rule.active ? 'active' : 'inactive'}">active</td>
+        <td>
+            <form class="inline" th:action="@{/rules/{id}/toggle(id=${rule.id})}" method="post">
+                <button type="submit" th:text="${rule.active ? 'Disable' : 'Enable'}">Disable</button>
+            </form>
+            <form class="inline" th:action="@{/rules/{id}/delete(id=${rule.id})}" method="post">
+                <button type="submit">Delete</button>
+            </form>
+        </td>
+    </tr>
+    <tr th:if="${rules.isEmpty()}">
+        <td colspan="4"><em>No alert rules yet.</em></td>
+    </tr>
+    </tbody>
+</table>
+
+<form th:action="@{/rules}" method="post">
+    <label>
+        Earthquake, minimum magnitude:
+        <input type="text" name="minMagnitude" placeholder="e.g. 4.0" required>
+    </label>
+    <button type="submit">Add rule</button>
+</form>
+
+<h2>Notification Channels</h2>
+<table>
+    <thead>
+    <tr><th>Type</th><th>Destination</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="cc : ${channelConfigs}" th:class="${cc.active ? '' : 'inactive'}">
+        <td th:text="${cc.channelType}">slack</td>
+        <td th:text="${cc.channelType == 'slack' ? cc.config.get('webhookUrl') : cc.config.get('address')}">destination</td>
+        <td th:text="${cc.active ? 'active' : 'inactive'}">active</td>
+        <td>
+            <form class="inline" th:action="@{/channel-configs/{id}/toggle(id=${cc.id})}" method="post">
+                <button type="submit" th:text="${cc.active ? 'Disable' : 'Enable'}">Disable</button>
+            </form>
+            <form class="inline" th:action="@{/channel-configs/{id}/delete(id=${cc.id})}" method="post">
+                <button type="submit">Delete</button>
+            </form>
+        </td>
+    </tr>
+    <tr th:if="${channelConfigs.isEmpty()}">
+        <td colspan="4"><em>No notification channels yet.</em></td>
+    </tr>
+    </tbody>
+</table>
+
+<form th:action="@{/channel-configs}" method="post">
+    <select name="channelType">
+        <option value="slack">Slack (webhook URL)</option>
+        <option value="email">Email (address)</option>
+    </select>
+    <input type="text" name="value" placeholder="Webhook URL or email address" required>
+    <button type="submit">Add channel</button>
+</form>
+
+</body>
+</html>
